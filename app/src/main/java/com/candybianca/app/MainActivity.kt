@@ -127,6 +127,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvStatCycles: TextView
     private lateinit var tvStatTime: TextView
     private lateinit var tvStatDone: TextView
+    private lateinit var statsExtra: LinearLayout
     private lateinit var historyList: LinearLayout
     private lateinit var tvHistoryEmpty: TextView
     private lateinit var tvDiagLine1: TextView
@@ -336,6 +337,7 @@ class MainActivity : AppCompatActivity() {
         tvStatCycles = findViewById(R.id.tvStatCycles)
         tvStatTime = findViewById(R.id.tvStatTime)
         tvStatDone = findViewById(R.id.tvStatDone)
+        statsExtra = findViewById(R.id.statsExtra)
         historyList = findViewById(R.id.historyList)
         tvHistoryEmpty = findViewById(R.id.tvHistoryEmpty)
         tvDiagLine1 = findViewById(R.id.tvDiagLine1)
@@ -1072,6 +1074,7 @@ class MainActivity : AppCompatActivity() {
         val totalSeconds = monthCycles.sumOf { it.durationSeconds ?: 0L }
         tvStatTime.text = if (totalSeconds > 0) formatDurationSpoken(totalSeconds) else "—"
         tvStatDone.text = monthCycles.count { it.endState == "finished" }.toString()
+        renderHistoryStats(cycles)
 
         historyList.removeAllViews()
         if (cycles.isEmpty()) {
@@ -1093,6 +1096,126 @@ class MainActivity : AppCompatActivity() {
             tvDiagLine2.text = "IP machine : ${prefs.ip}${if (prefs.port != 80) ":${prefs.port}" else ""} · Clé : ${if (prefs.key.isNotEmpty()) "configurée" else "aucune"}"
         }
     }
+
+    private fun renderHistoryStats(cycles: List<CycleRecord>) {
+        statsExtra.removeAllViews()
+        if (cycles.isEmpty()) {
+            statsExtra.addView(TextView(this).apply {
+                text = "Les statistiques détaillées apparaîtront après le premier cycle."
+                setTextColor(cMuted)
+                textSize = 12f
+                setPadding(0, dp(10), 0, 0)
+            })
+            return
+        }
+        val s = HistoryStats.summary(cycles)
+
+        // Deuxième ligne de tuiles : moyenne par semaine, durée moyenne, erreurs.
+        statsExtra.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isBaselineAligned = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+            addView(makeStatTile("moy. / semaine", String.format(Locale.FRENCH, "%.1f", s.averagePerWeek), cText))
+            addView(makeStatTile("durée moyenne", s.averageDurationSeconds?.let { formatDurationSpoken(it) } ?: "—", cText))
+            addView(makeStatTile("erreurs", s.errorCount.toString(), if (s.errorCount > 0) cRed else cText))
+        })
+
+        // Cycles par semaine (8 dernières semaines), sous forme de barres.
+        statsExtra.addView(makeStatsSectionTitle("Cycles par semaine (8 dernières semaines)"))
+        val max = maxOf(1, s.weeks.maxOfOrNull { it.count } ?: 1)
+        statsExtra.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.BOTTOM
+            isBaselineAligned = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) }
+            for (w in s.weeks) {
+                addView(LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    addView(TextView(this@MainActivity).apply {
+                        text = w.count.toString()
+                        setTextColor(if (w.count > 0) cText else cDim)
+                        textSize = 11f
+                        gravity = Gravity.CENTER
+                    })
+                    val barHeight = if (w.count == 0) 2 else 6 + 54 * w.count / max
+                    addView(View(this@MainActivity).apply {
+                        layoutParams = LinearLayout.LayoutParams(dp(18), dp(barHeight)).apply { topMargin = dp(3) }
+                        setBackgroundResource(R.drawable.bg_pill_accent)
+                        alpha = if (w.count > 0) 1f else 0.35f
+                    })
+                    addView(TextView(this@MainActivity).apply {
+                        text = String.format(Locale.FRENCH, "%02d/%02d", w.start.dayOfMonth, w.start.monthValue)
+                        setTextColor(cMuted)
+                        textSize = 9f
+                        gravity = Gravity.CENTER
+                        setPadding(0, dp(3), 0, 0)
+                    })
+                })
+            }
+        })
+
+        // Programmes les plus utilisés.
+        statsExtra.addView(makeStatsSectionTitle("Programmes les plus utilisés"))
+        val total = s.totalCycles.coerceAtLeast(1)
+        for (p in s.topPrograms) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(6), 0, 0)
+            }
+            row.addView(TextView(this).apply {
+                text = p.program
+                setTextColor(cText)
+                textSize = 13f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            row.addView(TextView(this).apply {
+                text = "${p.count} cycle(s) · ${p.count * 100 / total} %"
+                setTextColor(cMuted)
+                textSize = 12f
+            })
+            statsExtra.addView(row)
+        }
+    }
+
+    private fun makeStatTile(label: String, value: String, valueColor: Int): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                leftMargin = dp(4)
+                rightMargin = dp(4)
+            }
+            setBackgroundResource(R.drawable.bg_card_inner)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            addView(TextView(this@MainActivity).apply {
+                text = value
+                setTextColor(valueColor)
+                textSize = 16f
+                setTypeface(null, Typeface.BOLD)
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = label
+                setTextColor(cMuted)
+                textSize = 10f
+            })
+        }
+
+    private fun makeStatsSectionTitle(title: String): TextView =
+        TextView(this).apply {
+            text = title
+            setTextColor(cText)
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(14), 0, 0)
+        }
 
     private fun makeHistoryItem(c: CycleRecord): LinearLayout {
         val wrapper = LinearLayout(this).apply {

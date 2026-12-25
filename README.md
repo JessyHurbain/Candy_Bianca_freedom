@@ -100,6 +100,11 @@ Python (dossier parent) et ne la modifie pas.
     cycle », la machine n'est ni en cours, ni en pause, ni en départ différé (la notification donne son
     état, ou le code d'erreur s'il y en a un).
 
+- **Historique enrichi** (onglet Historique) : en plus des statistiques du mois en cours, l'écran
+  calcule sur tout l'historique la moyenne de cycles par semaine (depuis le premier cycle), la durée
+  moyenne des cycles terminés, le nombre d'erreurs, un graphique à barres des cycles des 8 dernières
+  semaines (lundi → dimanche) et les 5 programmes les plus utilisés avec leur part en %. Tout est calculé
+  à partir des cycles déjà enregistrés, sans nouvelle donnée.
 - **Sauvegarde et restauration** (boutons dans ⚙) : « Sauvegarder réglages et historique » enregistre un
   fichier JSON (au choix, par défaut `candy-bianca-sauvegarde-AAAA-MM-JJ.json`) avec les réglages
   (IP, port, unité, surveillance, plage silencieuse, compteur d'entretien, dernier lancement, dernier
