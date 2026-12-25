@@ -1,15 +1,38 @@
 # Candy Bianca — application Android native (Kotlin)
 
-Application autonome pour piloter la Candy Bianca (Simply-Fi) depuis un téléphone ou une tablette
+Application autonome pour piloter une Candy Bianca (Simply-Fi) depuis un téléphone ou une tablette
 Android, **sans serveur** : le téléphone parle directement à la machine sur le réseau local
-(`http-read.json` / `http-write.json`). Cette version est indépendante de l'application web
-Python (dossier parent) et ne la modifie pas.
+(`http-read.json` / `http-write.json`). Cette application est indépendante de la version web
+Python d'origine.
+
+**Fonctions clés** : état du cycle en direct, lancement de 8 programmes avec réglages
+(température, essorage, salissure, départ différé), favoris personnalisables, assistant d'appairage
+Wi-Fi en 5 étapes, notification permanente et alertes (fin de cycle, erreur, machine injoignable,
+linge oublié, entretien, surveillance arrêtée), widget d'écran d'accueil avec Pause / Arrêter /
+Relancer / Lancer un favori, historique avec statistiques, guide des erreurs, guide d'installation
+avec vérifications en direct, sauvegarde / restauration, verrou de l'application et clé chiffrée.
+
+## Aperçu
+
+| Accueil | Programmes et favoris |
+| --- | --- |
+| ![Accueil](docs/screenshots/accueil.png) | ![Programmes](docs/screenshots/programmes.png) |
+| **Widget d'écran d'accueil** | **Notification permanente** |
+| ![Widget](docs/screenshots/widget.png) | ![Notification](docs/screenshots/notification.png) |
+| **Assistant d'appairage Wi-Fi** | **Guide d'installation et d'appairage** |
+| ![Appairage](docs/screenshots/appairage.png) | ![Guide](docs/screenshots/guide.png) |
+| **Réglages : connexion** | **Réglages : sécurité et sauvegarde** |
+| ![Réglages](docs/screenshots/reglages.png) | ![Réglages (suite)](docs/screenshots/reglages-bas.png) |
+
+Captures réelles prises sur un Redmi 9A (Android 14) : l'adresse IP, le nom du Wi-Fi et la clé
+machine sont masqués.
 
 ## Fonctions
 
 - **Accueil** : état de la machine (anneau + temps restant + fin estimée), étapes du cycle,
   chips programme / température / essorage / salissure, boutons Démarrer / Pause / Arrêter,
-  lancement rapide du dernier cycle, 4 favoris, diagnostic rapide (IP, ping, dernier cycle).
+  lancement rapide du dernier cycle, favoris personnalisables (jusqu'à 6), diagnostic rapide
+  (IP, ping, dernier cycle).
 - **Programmes** : les 8 programmes lançables (sélecteur + code `PrCode` relevés sur la Bianca),
   recherche, favoris, réglages température / essorage / niveau de salissure / départ différé
   (pas de 30 min, max 23 h 30) et bouton de lancement.
@@ -35,7 +58,7 @@ Python (dossier parent) et ne la modifie pas.
     (code, schéma, mot de passe ou empreinte) s'il existe, sinon un code d'application de 4 à 6 chiffres.
     Le code est stocké haché (PBKDF2-SHA256 avec sel), jamais en clair. « Définir / modifier le code de
     l'application » permet d'en choisir un à tout moment. Annuler le déverrouillage ferme l'application.
-- **Assistant d'appairage Wi-Fi** en 5 étapes (même protocole que `app/provisioning.py` de la version web) :
+- **Assistant d'appairage Wi-Fi** en 5 étapes (même protocole que la version web d'origine) :
   1. **Préparer la machine** : mode appairage (voyant Wi-Fi clignotant), téléphone près de la machine.
   2. **Réseau de la machine** : recherche des réseaux Wi-Fi ; les réseaux `WIFIWASHMACHINE-xxxx` sont
      mis en avant. Si aucun n'apparaît, une aide s'affiche (mode appairage, redémarrage, distance,
@@ -171,8 +194,8 @@ ANDROID_HOME=/chemin/vers/android-sdk ./gradlew testDebugUnitTest assembleDebug
 ```
 
 L'APK est produit dans `app/build/outputs/apk/debug/app-debug.apk` (signé avec la clé de debug,
-installable sur téléphone via « sources inconnues »). Une copie est fournie à la racine du dossier :
-`CandyBianca.apk`.
+installable sur téléphone via « sources inconnues »). L'APK n'est pas versionnée dans ce dépôt :
+compilez-la localement. Pour la production, voir la release signée ci-dessous.
 
 ### APK release signée
 
@@ -183,7 +206,6 @@ La signature release utilise un keystore local, ignoré par git (`keystore.prope
 ANDROID_HOME=/chemin/vers/android-sdk ./gradlew assembleRelease
 ```
 
-L'APK signée est dans `app/build/outputs/apk/release/app-release.apk` (copie locale :
-`CandyBianca-release.apk`). Version 1.0 (versionCode 1). Gardez le keystore : chaque mise à jour doit
-être signée avec la même clé. Une APK release ne s'installe pas par-dessus une APK debug :
-désinstallez d'abord l'ancienne version.
+L'APK signée est dans `app/build/outputs/apk/release/app-release.apk`. Version 1.7 (versionCode 8).
+Gardez le keystore : chaque mise à jour doit être signée avec la même clé. Une APK release ne
+s'installe pas par-dessus une APK debug : désinstallez d'abord l'ancienne version.
