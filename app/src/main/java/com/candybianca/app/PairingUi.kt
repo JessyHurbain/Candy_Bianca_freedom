@@ -103,9 +103,8 @@ class PairingUi(
             return
         }
         pendingShow = true
-        val permission = wifiPermission()
-        if (ContextCompat.checkSelfPermission(activity, permission) != PackageManager.PERMISSION_GRANTED) {
-            activity.requestPermissions(arrayOf(permission), REQ_PERMISSION)
+        if (!permissionsGranted()) {
+            activity.requestPermissions(requiredPermissions().toTypedArray(), REQ_PERMISSION)
             return
         }
         // Android exige aussi la localisation activée pour lister les réseaux Wi-Fi.
@@ -120,8 +119,7 @@ class PairingUi(
     /** À appeler depuis [AppCompatActivity.onResume] : ouvre l'assistant si la localisation vient d'être activée. */
     fun onResume() {
         if (!pendingShow || running || locationDialogShowing) return
-        val permission = wifiPermission()
-        if (ContextCompat.checkSelfPermission(activity, permission) != PackageManager.PERMISSION_GRANTED) return
+        if (!permissionsGranted()) return
         if (!locationEnabled()) return
         pendingShow = false
         openDialog()
@@ -130,11 +128,11 @@ class PairingUi(
     /** À appeler depuis [AppCompatActivity.onRequestPermissionsResult] ; renvoie vrai si la demande est la nôtre. */
     fun onRequestPermissionsResult(requestCode: Int, grantResults: IntArray): Boolean {
         if (requestCode != REQ_PERMISSION) return false
-        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+        if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
             show()
         } else {
             pendingShow = false
-            toast("Sans accès Wi-Fi, impossible de chercher les réseaux ou de se connecter à celui de la machine. Autorisez l'accès dans les réglages Android.")
+            toast("Sans accès Wi-Fi et localisation, impossible de chercher les réseaux ou de se connecter à celui de la machine. Autorisez-les dans les réglages Android.")
         }
         return true
     }
@@ -973,10 +971,18 @@ class PairingUi(
         }
     }
 
-    private fun wifiPermission(): String = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Manifest.permission.NEARBY_WIFI_DEVICES
+    /**
+     * Android 13+ demande « Appareils à proximité » ; la localisation reste utile car certaines ROM
+     * (dont Android 14 ici) bloquent encore le scan Wi-Fi sans autorisation de localisation.
+     */
+    private fun requiredPermissions(): List<String> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        listOf(Manifest.permission.NEARBY_WIFI_DEVICES, Manifest.permission.ACCESS_FINE_LOCATION)
     } else {
-        Manifest.permission.ACCESS_FINE_LOCATION
+        listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    }
+
+    private fun permissionsGranted(): Boolean = requiredPermissions().all {
+        ContextCompat.checkSelfPermission(activity, it) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun wifiManager(): WifiManager =
