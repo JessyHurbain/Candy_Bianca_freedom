@@ -101,6 +101,16 @@ class Prefs(context: Context) {
         get() = sp.getInt("offline_failures", 0)
         set(value) = sp.edit().putInt("offline_failures", value).apply()
 
+    /** Heure (ms) du dernier signe de vie du service de surveillance ; 0 si jamais démarré. */
+    var monitorHeartbeatAt: Long
+        get() = sp.getLong("monitor_heartbeat_at", 0L)
+        set(value) = sp.edit().putLong("monitor_heartbeat_at", value).apply()
+
+    /** Heure (ms) de la dernière proposition d'autoriser la batterie en arrière-plan. */
+    var batteryHintAt: Long
+        get() = sp.getLong("battery_hint_at", 0L)
+        set(value) = sp.edit().putLong("battery_hint_at", value).apply()
+
     /** Heure (ms) du début de la coupure en cours pendant un cycle ; 0 si la machine répond. */
     var offlineSince: Long
         get() = sp.getLong("offline_since", 0L)

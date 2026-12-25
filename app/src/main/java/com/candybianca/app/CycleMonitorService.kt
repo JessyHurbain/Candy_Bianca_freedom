@@ -65,6 +65,8 @@ class CycleMonitorService : Service() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         } else 0
         ServiceCompat.startForeground(this, NOTIF_ONGOING, initial, type)
+        Prefs(applicationContext).monitorHeartbeatAt = System.currentTimeMillis()
+        MonitorWatchdog.cancelStopped(this)
         if (job?.isActive != true) {
             job = scope.launch { loop() }
         }
@@ -118,7 +120,9 @@ class CycleMonitorService : Service() {
         val prefs = Prefs(applicationContext)
         val history = HistoryStore(applicationContext)
         while (currentCoroutineContext().isActive) {
+            prefs.monitorHeartbeatAt = System.currentTimeMillis()
             if (!prefs.monitorEnabled) {
+                prefs.monitorHeartbeatAt = 0L
                 stopSelf()
                 return
             }
@@ -581,6 +585,7 @@ class CycleMonitorService : Service() {
         const val ACTION_REPLAY = "com.candybianca.app.action.REPLAY"
         const val ACTION_LAUNCH_FAVORITE = "com.candybianca.app.action.LAUNCH_FAVORITE"
         const val ACTION_MAINTENANCE_DONE = "com.candybianca.app.action.MAINTENANCE_DONE"
+        const val ACTION_RESTART = "com.candybianca.app.action.RESTART"
         private const val REQ_PAUSE = 10
         private const val REQ_STOP = 11
         private const val REQ_REPLAY = 12

@@ -171,7 +171,14 @@ class MainActivity : AppCompatActivity() {
         updateMonitor()
         startPolling()
         locked = prefs.appLockEnabled
-        if (locked) showUnlock()
+        if (locked) showUnlock() else maybeShowBatteryHint()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("start_monitor", false)) updateMonitor()
+        if (intent.getBooleanExtra("open_settings", false)) showSettingsDialog()
     }
 
     override fun onStop() {
@@ -1861,6 +1868,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openSetupAction(action: SetupGuide.Action) {
+        if (action == SetupGuide.Action.BATTERY_SETTINGS) {
+            openBatterySettings()
+            return
+        }
         val intent = when (action) {
             SetupGuide.Action.WIFI_SETTINGS -> Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)
             SetupGuide.Action.LOCATION_SETTINGS -> Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
@@ -1870,7 +1881,6 @@ class MainActivity : AppCompatActivity() {
             )
             SetupGuide.Action.NOTIFICATION_SETTINGS -> Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
-            SetupGuide.Action.BATTERY_SETTINGS -> Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
             else -> null
         }
         if (intent == null) return
@@ -2072,14 +2082,56 @@ class MainActivity : AppCompatActivity() {
         pairingUi.onRequestPermissionsResult(requestCode, grantResults)
     }
 
+    /** Ouvre l'accès direct « ignorer l'optimisation de batterie » pour Candy Bianca. */
+    private fun openBatterySettings() {
+        val pkgUri = Uri.parse("package:$packageName")
+        val direct = runCatching {
+            startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri))
+        }.isSuccess
+        if (!direct) {
+            runCatching {
+                startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            }.onFailure {
+                Toast.makeText(this, "Réglage introuvable : ouvrez les paramètres Android à la main.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    /** Proposition au démarrage d'autoriser la batterie en arrière-plan (au plus une fois tous les 3 jours). */
+    private fun maybeShowBatteryHint() {
+        if (!prefs.monitorEnabled || prefs.ip.isEmpty()) return
+        val ignoring = try {
+            getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(packageName) == true
+        } catch (_: Exception) {
+            true
+        }
+        if (ignoring) return
+        val now = System.currentTimeMillis()
+        if (!SurveillanceCheck.shouldShowBatteryHint(prefs.batteryHintAt, now)) return
+        prefs.batteryHintAt = now
+        AlertDialog.Builder(this)
+            .setTitle("Surveillance en arrière-plan")
+            .setMessage(
+                "Android peut arrêter la surveillance pour économiser la batterie, et les alertes de fin de cycle ne partiraient plus.\n\n" +
+                    "Autorisez Candy Bianca à tourner en arrière-plan. Vous pouvez vérifier l'état à tout moment dans ⚙ → « Guide d'installation et d'appairage »."
+            )
+            .setPositiveButton("Ouvrir la batterie") { _, _ -> openBatterySettings() }
+            .setNegativeButton("Plus tard", null)
+            .show()
+    }
+
     /** Démarre ou arrête la surveillance en arrière-plan selon les réglages. */
     private fun updateMonitor() {
         if (!prefs.monitorEnabled) {
             CycleMonitorService.stop(this)
+            MonitorWatchdog.cancelSchedule(this)
+            MonitorWatchdog.cancelStopped(this)
             CandyWidget.refresh(this)
             return
         }
         CycleMonitorService.start(this)
+        MonitorWatchdog.schedule(this)
+        MonitorWatchdog.cancelStopped(this)
         CandyWidget.refresh(this)
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&

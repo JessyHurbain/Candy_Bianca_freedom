@@ -105,6 +105,14 @@ Python (dossier parent) et ne la modifie pas.
   moyenne des cycles terminés, le nombre d'erreurs, un graphique à barres des cycles des 8 dernières
   semaines (lundi → dimanche) et les 5 programmes les plus utilisés avec leur part en %. Tout est calculé
   à partir des cycles déjà enregistrés, sans nouvelle donnée.
+- **Surveillance veillée** : le service de surveillance écrit un battement de cœur à chaque cycle.
+  Une alarme Android toutes les 15 min (et un contrôle au démarrage de l'app) vérifie que la
+  surveillance tourne encore ; si elle a été tuée par le système, une notification « Surveillance
+  arrêtée » propose « Relancer la surveillance » (ou d'ouvrir l'app). Le contrôle est reprogrammé après
+  un redémarrage du téléphone, et la surveillance redémarre au boot si elle est activée. Au démarrage
+  de l'app, si la batterie restreint l'app, une boîte propose « Ouvrir la batterie » (accès direct
+  Android pour ignorer l'optimisation, au plus une fois tous les 3 jours). Le bouton batterie du guide
+  d'installation utilise aussi cet accès direct.
 - **Alertes utiles** : la notification permanente et le widget affichent l'heure de fin estimée du
   lavage (« fin vers 20:15 (reste 0:45) ») ou l'heure de départ estimée en différé. Si la machine ne
   répond plus pendant un cycle actif, une alerte « Machine injoignable pendant le cycle » arrive après
