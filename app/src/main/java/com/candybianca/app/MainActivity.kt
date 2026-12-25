@@ -79,6 +79,11 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) readBackup(uri)
         }
+    private var qrPhotoFile: java.io.File? = null
+    private val qrScanLauncher: ActivityResultLauncher<Uri> =
+        registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+            if (ok) scanQrPhoto()
+        }
 
     private var selectedProgram: Program = Programs.ALL.first()
     private var selTemp: Int? = null
@@ -1659,6 +1664,8 @@ class MainActivity : AppCompatActivity() {
         val btnSetPin = view.findViewById<TextView>(R.id.btnSetPin)
         val btnBackupExport = view.findViewById<TextView>(R.id.btnBackupExport)
         val btnBackupImport = view.findViewById<TextView>(R.id.btnBackupImport)
+        val btnQrShow = view.findViewById<TextView>(R.id.btnQrShow)
+        val btnQrScan = view.findViewById<TextView>(R.id.btnQrScan)
         var keyVisible = false
         btnKeyToggle.setOnClickListener {
             keyVisible = !keyVisible
@@ -1755,6 +1762,14 @@ class MainActivity : AppCompatActivity() {
             btnBackupImport.setOnClickListener {
                 dialog.dismiss()
                 startBackupImport()
+            }
+            btnQrShow.setOnClickListener {
+                dialog.dismiss()
+                showQrConfigDialog()
+            }
+            btnQrScan.setOnClickListener {
+                dialog.dismiss()
+                startQrScan()
             }
             btnScanLan.setOnClickListener {
                 tvScanResult.visibility = View.VISIBLE
@@ -2347,6 +2362,149 @@ class MainActivity : AppCompatActivity() {
         renderAll()
         lifecycleScope.launch { refreshNow() }
         Toast.makeText(this, "Sauvegarde restaurée : ${data.cycles.size} cycle(s).", Toast.LENGTH_LONG).show()
+    }
+
+    // ------------------------------------------ partage par QR code
+
+    private fun showQrConfigDialog() {
+        val cb = CheckBox(this).apply {
+            text = "Inclure la clé machine (le QR code la contiendra en clair)"
+            textSize = 13f
+            setTextColor(cText)
+        }
+        val note = TextView(this).apply {
+            text = "Scannez ce code avec l'autre téléphone via ⚙ → « Scanner un QR code ». L'historique et le verrou de l'application ne sont pas partagés."
+            textSize = 12f
+            setTextColor(cMuted)
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(note)
+            addView(cb)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("QR code de configuration")
+            .setView(box)
+            .setPositiveButton("Afficher le QR code") { _, _ ->
+                val settings = currentBackupSettings(cb.isChecked)
+                val payload = QrConfig.encode(settings, favoritesList())
+                val bmp = QrShare.bitmap(payload, dp(300))
+                if (bmp == null) {
+                    Toast.makeText(this, "QR code impossible : configuration trop longue.", Toast.LENGTH_LONG).show()
+                } else {
+                    showQrImage(bmp)
+                }
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    private fun showQrImage(bitmap: android.graphics.Bitmap) {
+        val iv = android.widget.ImageView(this).apply {
+            setImageBitmap(bitmap)
+            setBackgroundColor(android.graphics.Color.WHITE)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            layoutParams = LinearLayout.LayoutParams(dp(300), dp(300))
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(10), dp(20), dp(4))
+            addView(iv)
+            addView(TextView(this@MainActivity).apply {
+                text = "Sur l'autre téléphone : ⚙ → « Scanner un QR code »."
+                setTextColor(cMuted)
+                textSize = 12f
+                setPadding(0, dp(10), 0, 0)
+            })
+        }
+        AlertDialog.Builder(this)
+            .setTitle("QR code de configuration")
+            .setView(box)
+            .setPositiveButton("Fermer", null)
+            .show()
+    }
+
+    private fun startQrScan() {
+        try {
+            val dir = java.io.File(cacheDir, "qr").apply { mkdirs() }
+            val file = java.io.File(dir, "scan.jpg")
+            qrPhotoFile = file
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            qrScanLauncher.launch(uri)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Appareil photo indisponible : ${e.message ?: "erreur"}.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun scanQrPhoto() {
+        val file = qrPhotoFile ?: return
+        lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+                    var sample = 1
+                    while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
+                    val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+                    val bmp = android.graphics.BitmapFactory.decodeFile(file.absolutePath, opts)
+                        ?: error("Photo illisible")
+                    val text = QrShare.decode(bmp) ?: error("Aucun QR code lisible")
+                    QrConfig.decode(text) ?: error("Ce QR code n'est pas une configuration Candy Bianca.")
+                }
+            }
+            res.onSuccess { settings -> confirmQrRestore(settings) }
+                .onFailure { e ->
+                    val msg = when (e.message) {
+                        "Aucun QR code lisible" -> "Aucun QR code lisible sur la photo. Rapprochez-vous et réessayez."
+                        "Ce QR code n'est pas une configuration Candy Bianca." -> e.message!!
+                        else -> "Photo illisible : réessayez."
+                    }
+                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                }
+        }
+    }
+
+    private fun confirmQrRestore(s: Backup.Settings) {
+        val favCount = Favorites.load(s.favoritesJson).size
+        val lines = ArrayList<String>()
+        lines.add(if (s.ip.isEmpty()) "IP : non réglée" else "IP : ${s.ip}${if (s.port != 80) ":${s.port}" else ""}")
+        lines.add("Clé machine : ${if (s.key != null) "incluse" else "non incluse (la clé actuelle est gardée)"}")
+        lines.add("Surveillance : ${if (s.monitorEnabled) "activée" else "désactivée"}")
+        lines.add(
+            "Plage silencieuse : " +
+                if (s.quietEnabled) "${QuietHours.format(s.quietStartMinutes)}–${QuietHours.format(s.quietEndMinutes)}" else "désactivée"
+        )
+        lines.add("Favoris : $favCount")
+        val message = lines.joinToString("\n") +
+            "\n\nLes réglages actuels seront remplacés. L'historique et le verrou de l'application ne sont pas modifiés."
+        AlertDialog.Builder(this)
+            .setTitle("Configuration lue par QR code")
+            .setMessage(message)
+            .setPositiveButton("Appliquer") { _, _ -> applyQrConfig(s) }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    private fun applyQrConfig(s: Backup.Settings) {
+        prefs.ip = s.ip
+        prefs.port = s.port
+        if (s.key != null) prefs.key = s.key
+        prefs.remtimeUnit = s.remtimeUnit
+        prefs.monitorEnabled = s.monitorEnabled
+        prefs.quietEnabled = s.quietEnabled
+        prefs.quietStartMinutes = s.quietStartMinutes
+        prefs.quietEndMinutes = s.quietEndMinutes
+        prefs.cyclesSinceMaintenance = s.cyclesSinceMaintenance
+        if (s.favoritesJson != null) prefs.favoritesJson = s.favoritesJson
+        status = null
+        cycleTotalSeconds = null
+        tvSubtitle.text = "Connexion…"
+        updateMonitor()
+        renderAll()
+        lifecycleScope.launch { refreshNow() }
+        Toast.makeText(this, "Configuration appliquée par QR code.", Toast.LENGTH_LONG).show()
     }
 
     private fun confirmClearHistory() {

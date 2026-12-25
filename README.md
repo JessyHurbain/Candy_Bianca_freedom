@@ -164,6 +164,12 @@ machine sont masqués.
   code ne sont jamais sauvegardés. « Restaurer une sauvegarde » lit le fichier, affiche un résumé, puis
   remplace les réglages et l'historique actuels (sans toucher au verrou). Un cycle encore en cours dans
   la sauvegarde est importé comme interrompu. Sans clé dans le fichier, la clé actuelle est conservée.
+- **Partage par QR code entre téléphones** : ⚙ → « Afficher le QR code de configuration » (case
+  « Inclure la clé machine », décochée par défaut) puis, sur l'autre téléphone, ⚙ → « Scanner un QR
+  code » (appareil photo). Un résumé s'affiche avant d'appliquer : l'adresse, le port, la clé (si
+  incluse), la surveillance, la plage silencieuse, le compteur d'entretien et les favoris sont repris
+  en un geste, sans refaire l'appairage de la machine. L'historique, le dernier lancement et le verrou
+  de l'application ne sont pas partagés. Le QR code contient la clé en clair si la case est cochée.
 - **Widget de l'écran d'accueil** : ajouter « Candy Bianca » depuis l'écran d'accueil. Il affiche le même
   état que la notification permanente (titre, détail, temps restant, point de couleur) et propose
   **Pause**, **Arrêter** et **Relancer** (si un cycle terminé est mémorisé et qu'aucun cycle ne tourne).

@@ -340,8 +340,48 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:layout_marginBottom="8dp"
             android:text="La sauvegarde contient les réglages et l'historique. Le verrou de l'application et son code ne sont pas sauvegardés."
+            android:textColor="@color/text_muted"
+            android:textSize="11sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Partage entre téléphones (QR code)"
+            android:textColor="@color/text_muted"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/btnQrShow"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:layout_marginTop="4dp"
+            android:background="@drawable/bg_button_ghost"
+            android:gravity="center"
+            android:text="Afficher le QR code de configuration"
+            android:textColor="@color/accent"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnQrScan"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_button_ghost"
+            android:gravity="center"
+            android:text="Scanner un QR code"
+            android:textColor="@color/accent"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:layout_marginBottom="8dp"
+            android:text="Le QR code contient l'adresse, la clé (si cochée), la surveillance, la plage silencieuse, le compteur d'entretien et les favoris. Ni l'historique ni le verrou de l'application."
             android:textColor="@color/text_muted"
             android:textSize="11sp" />
     </LinearLayout>
