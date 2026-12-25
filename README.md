@@ -16,7 +16,7 @@ avec vérifications en direct, sauvegarde / restauration, verrou de l'applicatio
 
 | QR code de téléchargement | Téléchargement direct |
 | :---: | --- |
-| <img src="docs/qr-release.png" width="170" alt="QR code vers le téléchargement de la dernière release"> | Scannez ce QR code avec l'appareil photo du téléphone pour télécharger l'APK signée de la dernière release.<br><br>Ou touchez : [Télécharger la dernière release (APK)](https://github.com/JessyHurbain/Candy_Bianca_freedom/releases/latest/download/CandyBianca-release.apk)<br>Toutes les versions : [Releases GitHub](https://github.com/JessyHurbain/Candy_Bianca_freedom/releases)<br><br>Le lien pointe toujours vers la dernière release publiée. Android demande d'autoriser l'installation depuis une source inconnue. |
+| <img src="docs/qr-release.png" width="170" alt="QR code vers la dernière release"> | Scannez ce QR code avec l'appareil photo du téléphone pour ouvrir la dernière release et télécharger son APK signée (`CandyBianca-<version>.apk`).<br><br>Ou touchez : [Ouvrir la dernière release](https://github.com/JessyHurbain/Candy_Bianca_freedom/releases/latest)<br>Toutes les versions : [Releases GitHub](https://github.com/JessyHurbain/Candy_Bianca_freedom/releases)<br><br>Le lien ouvre toujours la dernière release publiée (par exemple `CandyBianca-1.9.apk`). Android demande d'autoriser l'installation depuis une source inconnue. |
 
 ## Aperçu
 
