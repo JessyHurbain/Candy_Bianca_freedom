@@ -230,3 +230,7 @@ ANDROID_HOME=/chemin/vers/android-sdk ./gradlew assembleRelease
 L'APK signée est dans `app/build/outputs/apk/release/app-release.apk`. Version 1.9 (versionCode 13).
 Gardez le keystore : chaque mise à jour doit être signée avec la même clé. Une APK release ne
 s'installe pas par-dessus une APK debug : désinstallez d'abord l'ancienne version.
+
+## Licence
+
+Code publié sous licence [MIT](LICENSE).
