@@ -1,0 +1,70 @@
+package com.candybianca.app
+
+import android.content.Context
+
+/** Réglages locaux de l'application (adresse de la machine, clé, unité, dernier lancement). */
+class Prefs(context: Context) {
+    private val sp = context.getSharedPreferences("candy_prefs", Context.MODE_PRIVATE)
+
+    /** Adresse IP de la machine (vide par défaut : à saisir dans ⚙ ou à trouver par le scan réseau). */
+    var ip: String
+        get() = sp.getString("ip", "") ?: ""
+        set(value) = sp.edit().putString("ip", value.trim()).apply()
+
+    var port: Int
+        get() = sp.getInt("port", 80)
+        set(value) = sp.edit().putInt("port", value).apply()
+
+    /** Clé CANDY_KEY de la machine (vide par défaut : à saisir dans ⚙ si la réponse est chiffrée). */
+    var key: String
+        get() = sp.getString("key", "") ?: ""
+        set(value) = sp.edit().putString("key", value.trim()).apply()
+
+    var remtimeUnit: String
+        get() = sp.getString("remtime_unit", "seconds") ?: "seconds"
+        set(value) = sp.edit().putString("remtime_unit", value).apply()
+
+    var lastLaunch: String?
+        get() = sp.getString("last_launch", null)
+        set(value) = sp.edit().putString("last_launch", value).apply()
+
+    var lastRawJson: String?
+        get() = sp.getString("last_raw_json", null)
+        set(value) = sp.edit().putString("last_raw_json", value).apply()
+
+    var pairingLog: String?
+        get() = sp.getString("pairing_log", null)
+        set(value) = sp.edit().putString("pairing_log", value).apply()
+
+    /** Surveillance en arrière-plan (notification de fin de cycle). */
+    var monitorEnabled: Boolean
+        get() = sp.getBoolean("monitor_enabled", true)
+        set(value) = sp.edit().putBoolean("monitor_enabled", value).apply()
+
+    /** Dernier état machine connu de la surveillance (pour repérer la fin de cycle). */
+    var monitorLastState: String?
+        get() = sp.getString("monitor_last_state", null)
+        set(value) = sp.edit().putString("monitor_last_state", value).apply()
+
+    /** Heure (ms) de la dernière interrogation de la machine (application ou service). */
+    var lastPollAt: Long
+        get() = sp.getLong("last_poll_at", 0L)
+        set(value) = sp.edit().putLong("last_poll_at", value).apply()
+
+    /** La permission de notification a déjà été demandée. */
+    var notifAsked: Boolean
+        get() = sp.getBoolean("notif_asked", false)
+        set(value) = sp.edit().putBoolean("notif_asked", value).apply()
+
+    /** Relevés en arrière-plan consécutifs sans réponse de la machine. */
+    var offlineFailures: Int
+        get() = sp.getInt("offline_failures", 0)
+        set(value) = sp.edit().putInt("offline_failures", value).apply()
+
+    /** L'alerte « machine injoignable » a déjà été affichée pour cette coupure. */
+    var offlineAlerted: Boolean
+        get() = sp.getBoolean("offline_alerted", false)
+        set(value) = sp.edit().putBoolean("offline_alerted", value).apply()
+
+    companion object
+}

@@ -1,0 +1,256 @@
+package com.candybianca.app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * Service visible en arrière-plan : interroge la machine au plus une fois toutes les 30 s
+ * et affiche une notification quand le cycle est terminé ou en erreur.
+ */
+class CycleMonitorService : Service() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var job: Job? = null
+    private var lastStatus: MachineStatus? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        ensureChannels()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val initial = buildOngoing("Surveillance active", "En attente d'un cycle")
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        } else 0
+        ServiceCompat.startForeground(this, NOTIF_ONGOING, initial, type)
+        if (job?.isActive != true) {
+            job = scope.launch { loop() }
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        job?.cancel()
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    // -------------------------------------------------------------- boucle
+
+    private suspend fun loop() {
+        val prefs = Prefs(applicationContext)
+        val history = HistoryStore(applicationContext)
+        while (currentCoroutineContext().isActive) {
+            // Respecte l'intervalle minimal même si l'application a relevé la machine entre-temps.
+            val wait = MonitorSchedule.waitMs(prefs.lastPollAt, System.currentTimeMillis())
+            if (wait > 0) {
+                delay(wait)
+                continue
+            }
+            if (!prefs.monitorEnabled) {
+                stopSelf()
+                return
+            }
+            pollOnce(prefs, history)
+            delay(MonitorSchedule.waitMs(prefs.lastPollAt, System.currentTimeMillis()))
+        }
+    }
+
+    private suspend fun pollOnce(prefs: Prefs, history: HistoryStore) {
+        val started = System.currentTimeMillis()
+        prefs.lastPollAt = started
+        val result = runCatching { MachineClient(prefs.ip, prefs.port, prefs.key).read() }
+        val now = System.currentTimeMillis()
+        result.onSuccess { r ->
+            val st = Protocol.normalizeStatus(r.fields, prefs.remtimeUnit).copy(
+                online = true,
+                latencyMs = r.latencyMs,
+                rawJson = r.rawJson,
+                encoding = r.encoding,
+                polledAt = now,
+            )
+            lastStatus = st
+            // Ouvre ou ferme le cycle dans l'historique, même si l'application est fermée.
+            history.update(st, now)
+            val alert = CycleAlert.detect(
+                previousState = prefs.monitorLastState,
+                newState = st.state,
+                program = st.programLabel,
+                errorCode = st.errorCode,
+                errorLabel = st.errorLabel,
+            )
+            prefs.monitorLastState = st.state
+            resetOffline(prefs)
+            notifyOngoing(st)
+            if (alert != null) notifyAlert(alert)
+        }.onFailure { e ->
+            val st = (lastStatus ?: MachineStatus()).copy(
+                online = false,
+                commError = e.message ?: "Erreur réseau",
+                polledAt = now,
+            )
+            lastStatus = st
+            val failures = prefs.offlineFailures + 1
+            prefs.offlineFailures = failures
+            notifyOngoing(st, failures)
+            if (OfflineAlert.shouldAlert(failures, prefs.offlineAlerted)) {
+                prefs.offlineAlerted = true
+                notifyAlert(CycleAlert.Alert("offline", OfflineAlert.title(), OfflineAlert.message(failures)))
+            }
+        }
+    }
+
+    /** La machine répond de nouveau : remet le compteur à zéro et retire l'alerte injoignable. */
+    private fun resetOffline(prefs: Prefs) {
+        if (prefs.offlineFailures != 0) prefs.offlineFailures = 0
+        if (prefs.offlineAlerted) {
+            prefs.offlineAlerted = false
+            try {
+                NotificationManagerCompat.from(this).cancel(NOTIF_OFFLINE)
+            } catch (_: SecurityException) {
+            }
+        }
+    }
+
+    // -------------------------------------------------------- notifications
+
+    private fun ongoingText(st: MachineStatus, failures: Int = 0): Pair<String, String> {
+        if (!st.online) return "Machine injoignable" to
+            (if (failures > 0) "$failures relevé(s) sans réponse · nouvel essai dans 30 s" else "Nouvel essai dans 30 s")
+        return when (st.state) {
+            "running" -> "Lavage en cours" to listOfNotNull(
+                st.programLabel,
+                st.phaseLabel?.takeIf { it != "Aucune" },
+                st.remainingSeconds?.let { "reste ${formatHmMin(it)}" },
+            ).joinToString(" · ").ifEmpty { "Cycle en cours" }
+            "paused" -> "Cycle en pause" to (st.programLabel ?: "Lavage en pause")
+            "delayed", "delay_selection" -> "Départ différé" to listOfNotNull(
+                st.programLabel,
+                st.remainingSeconds?.let { "reste ${formatHmMin(it)}" },
+            ).joinToString(" · ").ifEmpty { "En attente du départ" }
+            "finished" -> "Cycle terminé" to "Vous pouvez retirer le linge"
+            "error" -> (if (st.errorCode != null) "Erreur machine ${st.errorCode}" else "Erreur machine") to
+                (st.errorLabel ?: st.programLabel ?: "Consultez la machine")
+            "ready", "off" -> "Surveillance active" to "En attente d'un cycle"
+            else -> "Surveillance active" to (st.stateLabel.ifEmpty { "En attente d'un cycle" })
+        }
+    }
+
+    private fun notifyOngoing(st: MachineStatus, failures: Int = 0) {
+        val (title, text) = ongoingText(st, failures)
+        try {
+            NotificationManagerCompat.from(this).notify(NOTIF_ONGOING, buildOngoing(title, text))
+        } catch (_: SecurityException) {
+        }
+    }
+
+    private fun buildOngoing(title: String, text: String): Notification {
+        val pi = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ONGOING)
+            .setSmallIcon(R.drawable.ic_stat_cycle)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(pi)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
+    }
+
+    private fun notifyAlert(alert: CycleAlert.Alert) {
+        val pi = PendingIntent.getActivity(
+            this,
+            1,
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notif = NotificationCompat.Builder(this, CHANNEL_ALERT)
+            .setSmallIcon(R.drawable.ic_stat_cycle)
+            .setContentTitle(alert.title)
+            .setContentText(alert.message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(alert.message))
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .build()
+        val id = if (alert.kind == "offline") NOTIF_OFFLINE else NOTIF_ALERT
+        try {
+            NotificationManagerCompat.from(this).notify(id, notif)
+        } catch (_: SecurityException) {
+        }
+    }
+
+    private fun ensureChannels() {
+        val nm = getSystemService(NotificationManager::class.java)
+        val ongoing = NotificationChannel(
+            CHANNEL_ONGOING,
+            "Surveillance du cycle",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = "Affiche l'état du cycle pendant que l'application surveille la machine."
+            setShowBadge(false)
+            setSound(null, null)
+            enableVibration(false)
+        }
+        val alert = NotificationChannel(
+            CHANNEL_ALERT,
+            "Alertes machine",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "Prévient quand le cycle est terminé, en erreur, ou quand la machine ne répond plus."
+            enableVibration(true)
+        }
+        nm.createNotificationChannel(ongoing)
+        nm.createNotificationChannel(alert)
+    }
+
+    companion object {
+        private const val CHANNEL_ONGOING = "surveillance"
+        private const val CHANNEL_ALERT = "fin_cycle"
+        private const val NOTIF_ONGOING = 1001
+        private const val NOTIF_ALERT = 1002
+        private const val NOTIF_OFFLINE = 1003
+
+        fun start(context: Context) {
+            ContextCompat.startForegroundService(context, Intent(context, CycleMonitorService::class.java))
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, CycleMonitorService::class.java))
+        }
+    }
+}

@@ -1,0 +1,78 @@
+# Candy Bianca — application Android native (Kotlin)
+
+Application autonome pour piloter la Candy Bianca (Simply-Fi) depuis un téléphone ou une tablette
+Android, **sans serveur** : le téléphone parle directement à la machine sur le réseau local
+(`http-read.json` / `http-write.json`). Cette version est indépendante de l'application web
+Python (dossier parent) et ne la modifie pas.
+
+## Fonctions
+
+- **Accueil** : état de la machine (anneau + temps restant + fin estimée), étapes du cycle,
+  chips programme / température / essorage / salissure, boutons Démarrer / Pause / Arrêter,
+  lancement rapide du dernier cycle, 4 favoris, diagnostic rapide (IP, ping, dernier cycle).
+- **Programmes** : les 8 programmes lançables (sélecteur + code `PrCode` relevés sur la Bianca),
+  recherche, favoris, réglages température / essorage / niveau de salissure / départ différé
+  (pas de 30 min, max 23 h 30) et bouton de lancement.
+- **Historique** : statistiques du mois, liste des cycles (Terminé / Interrompu / Erreur),
+  export JSON ou CSV (partage Android), JSON brut décodé, effacement.
+- **Réglages** (roue ⚙) : IP de la machine (vide par défaut ; à saisir ou à trouver par le scan réseau),
+  port (80), clé `CANDY_KEY` (vide par défaut ; à saisir si la machine chiffre ses réponses),
+  unité de `RemTime` (secondes / minutes),
+  **Rechercher la machine sur le réseau**
+  (scan du /24 du téléphone) et **Appairer ma machine au Wi-Fi**.
+- **Appairage Wi-Fi** (même protocole que `app/provisioning.py` de la version web) :
+  1. Mettre la machine en mode appairage (voyant Wi-Fi clignotant, réseau ouvert `WIFIWASHMACHINE-xxxx`).
+  2. Dans ⚙ → « Appairer ma machine au Wi-Fi », toucher « Rechercher les réseaux Wi-Fi » pour lister
+     les réseaux 2,4 GHz visibles (réseau machine repéré et mis en avant), ou saisir les noms à la main.
+     Choisir le réseau machine, le Wi-Fi maison, le mot de passe ; une nouvelle clé machine (16 lettres a-n)
+     est pré-remplie et modifiable.
+  3. Toucher « Appairer » puis accepter la fenêtre Android qui propose le réseau de la machine
+     (Android 10+ : `WifiNetworkSpecifier` ; Android 8-9 : ancienne API Wi-Fi).
+  4. L'application envoie `NTW_MODE=3&SSID=…&PASSWORD=…&ENCRYPT_KEY=…` à `http-config.json` (chiffré avec
+     les clés d'amorçage déduites du SSID machine, puis en clair si besoin), enregistre la nouvelle clé,
+     libère le réseau machine (le téléphone revient sur le Wi-Fi de la maison), puis cherche la machine
+     sur le réseau local pour régler son IP automatiquement.
+  5. Vérification : l'application lit `http-read.json` avec la nouvelle clé. Si la machine répond, elle
+     règle l'IP et affiche le programme et l'état lus. Sinon, l'appairage est marqué « pas encore vérifié ».
+  6. **Journal** : chaque étape (réseau, passerelle, essais de configuration, réponses HTTP, recherche)
+     est notée avec l'heure. Touchez « Détails du journal d'appairage » (ou « Détails du dernier
+     appairage » dans ⚙) pour le lire, puis « Copier » pour le mettre dans le presse-papiers. Le mot de
+     passe Wi-Fi est masqué dans le journal.
+  Autorisations demandées : accès Wi-Fi / état réseau (et modification de l'état réseau, sans dialogue),
+  et localisation (Android ≤ 12) ou appareils à proximité (Android 13+), plus les notifications (Android 13+).
+- **Notification de fin de cycle** : un service visible en arrière-plan (`CycleMonitorService`) interroge la
+  machine **au plus une fois toutes les 30 s** (moins souvent si l'application vient de lire la machine).
+  Quand un cycle actif passe à « terminé » ou « erreur », une notification à haute priorité s'affiche
+  (avec le programme et le code d'erreur). Une notification permanente de faible priorité montre l'état
+  du cycle. Il enregistre aussi le cycle (début, fin « terminé » ou « erreur ») dans l'historique,
+  même si l'application est fermée. Réglage : case « Notification de fin de cycle » dans ⚙ (activée par défaut).
+  **Alerte machine injoignable** : si 3 relevés en arrière-plan consécutifs échouent (environ 90 s),
+  une notification « Machine injoignable » s'affiche une seule fois par coupure. Elle disparaît et le
+  compteur repart à zéro dès que la machine répond de nouveau.
+
+## Limites
+
+- Le téléphone doit être sur le même Wi-Fi (2,4 GHz) que la machine, avec l'isolation des clients
+  désactivée sur la box, et pouvoir joindre l'IP de la machine.
+- Pendant l'appairage, la fenêtre Android « se connecter à WIFIWASHMACHINE-xxxx » doit être acceptée ;
+  si le téléphone refuse ou si le réseau machine n'apparaît pas, vérifier que le mode appairage est actif
+  et que le Wi-Fi est activé.
+- Après l'appairage, la machine peut mettre 20 à 30 s à rejoindre le Wi-Fi maison ; si elle n'est pas
+  trouvée tout de suite, utiliser « Rechercher la machine sur le réseau » dans ⚙.
+- Même protocole que la version web : le départ différé (`DelVl`), le niveau de salissure autre
+  que 3 et les températures/essorages restent à confirmer selon le firmware.
+- Pas de fichier `.env`, pas de serveur web, pas d'outil « apprendre les programmes » (catalogue figé
+  aux 8 programmes connus).
+
+## Construire l'APK
+
+Prérequis : JDK 17+, Android SDK (platform 34, build-tools 34.0.0), Gradle 8.7+.
+
+```bash
+cd android-native
+ANDROID_HOME=/chemin/vers/android-sdk ./gradlew testDebugUnitTest assembleDebug
+```
+
+L'APK est produit dans `app/build/outputs/apk/debug/app-debug.apk` (signé avec la clé de debug,
+installable sur téléphone via « sources inconnues »). Une copie est fournie à la racine du dossier :
+`CandyBianca.apk`.

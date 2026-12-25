@@ -1,0 +1,9 @@
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+# APK non versionnée tant que le dépôt est public (contient l'IP et la clé par défaut)
+CandyBianca.apk

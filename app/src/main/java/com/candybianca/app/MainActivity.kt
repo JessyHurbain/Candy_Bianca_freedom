@@ -1,0 +1,1294 @@
+package com.candybianca.app
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Build
+import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.RadioGroup
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var prefs: Prefs
+    private lateinit var history: HistoryStore
+
+    private var status: MachineStatus? = null
+    private var cycleTotalSeconds: Int? = null
+    private var currentTab = 0
+    private lateinit var pairingUi: PairingUi
+
+    private var selectedProgram: Program = Programs.ALL.first()
+    private var selTemp: Int? = null
+    private var selSpin: Int? = null
+    private var selSoil: Int? = null
+    private var selDelay: Int = 0
+
+    // Vues
+    private lateinit var dotStatus: View
+    private lateinit var tvSubtitle: TextView
+    private lateinit var tvRemotePill: TextView
+    private lateinit var scrollHome: ScrollView
+    private lateinit var scrollPrograms: ScrollView
+    private lateinit var scrollHistory: ScrollView
+    private lateinit var tvGreeting: TextView
+    private lateinit var tvGreetingSub: TextView
+    private lateinit var tvErrorBanner: TextView
+    private lateinit var ringView: RingView
+    private lateinit var chipsRow: LinearLayout
+    private lateinit var phaseRow: LinearLayout
+    private lateinit var tvInfoLine: TextView
+    private lateinit var btnStart: TextView
+    private lateinit var btnPause: TextView
+    private lateinit var btnStop: TextView
+    private lateinit var tvCommandFeedback: TextView
+    private lateinit var quickContainer: LinearLayout
+    private lateinit var favoritesRow: LinearLayout
+    private lateinit var tvLanIp: TextView
+    private lateinit var tvLanPing: TextView
+    private lateinit var tvLastCycle: TextView
+    private lateinit var etSearch: EditText
+    private lateinit var favGrid: LinearLayout
+    private lateinit var programsList: LinearLayout
+    private lateinit var tvAdjustProgram: TextView
+    private lateinit var tvTempLabel: TextView
+    private lateinit var tempChips: LinearLayout
+    private lateinit var tvSpinLabel: TextView
+    private lateinit var spinChips: LinearLayout
+    private lateinit var soilChips: LinearLayout
+    private lateinit var btnDelayMinus: TextView
+    private lateinit var tvDelayValue: TextView
+    private lateinit var btnDelayPlus: TextView
+    private lateinit var btnLaunchProgram: TextView
+    private lateinit var tvLaunchFeedback: TextView
+    private lateinit var tvStatsTitle: TextView
+    private lateinit var tvStatCycles: TextView
+    private lateinit var tvStatTime: TextView
+    private lateinit var tvStatDone: TextView
+    private lateinit var historyList: LinearLayout
+    private lateinit var tvHistoryEmpty: TextView
+    private lateinit var tvDiagLine1: TextView
+    private lateinit var tvDiagLine2: TextView
+
+    private val cBg get() = getColor(R.color.bg)
+    private val cSurface2 get() = getColor(R.color.surface_2)
+    private val cBorder get() = getColor(R.color.border)
+    private val cText get() = getColor(R.color.text)
+    private val cMuted get() = getColor(R.color.text_muted)
+    private val cDim get() = getColor(R.color.text_dim)
+    private val cAccent get() = getColor(R.color.accent)
+    private val cAccent2 get() = getColor(R.color.accent_2)
+    private val cGreen get() = getColor(R.color.green)
+    private val cAmber get() = getColor(R.color.amber)
+    private val cRed get() = getColor(R.color.red)
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+
+        prefs = Prefs(this)
+        history = HistoryStore(this)
+        pairingUi = PairingUi(this, prefs) {
+            lifecycleScope.launch {
+                refreshNow()
+                renderHistory()
+            }
+        }
+        bindViews()
+        wireEvents()
+        selectProgram(Programs.ALL.first())
+        switchTab(0)
+        renderHeader()
+        renderPrograms()
+        renderHistory()
+        if (intent.getBooleanExtra("open_settings", false) || prefs.ip.isEmpty()) showSettingsDialog()
+        prefs.lastPollAt = System.currentTimeMillis()
+        updateMonitor()
+        startPolling()
+    }
+
+    private fun bindViews() {
+        dotStatus = findViewById(R.id.dotStatus)
+        tvSubtitle = findViewById(R.id.tvSubtitle)
+        tvRemotePill = findViewById(R.id.tvRemotePill)
+        scrollHome = findViewById(R.id.scrollHome)
+        scrollPrograms = findViewById(R.id.scrollPrograms)
+        scrollHistory = findViewById(R.id.scrollHistory)
+        tvGreeting = findViewById(R.id.tvGreeting)
+        tvGreetingSub = findViewById(R.id.tvGreetingSub)
+        tvErrorBanner = findViewById(R.id.tvErrorBanner)
+        ringView = findViewById(R.id.ringView)
+        chipsRow = findViewById(R.id.chipsRow)
+        phaseRow = findViewById(R.id.phaseRow)
+        tvInfoLine = findViewById(R.id.tvInfoLine)
+        btnStart = findViewById(R.id.btnStart)
+        btnPause = findViewById(R.id.btnPause)
+        btnStop = findViewById(R.id.btnStop)
+        tvCommandFeedback = findViewById(R.id.tvCommandFeedback)
+        quickContainer = findViewById(R.id.quickContainer)
+        favoritesRow = findViewById(R.id.favoritesRow)
+        tvLanIp = findViewById(R.id.tvLanIp)
+        tvLanPing = findViewById(R.id.tvLanPing)
+        tvLastCycle = findViewById(R.id.tvLastCycle)
+        etSearch = findViewById(R.id.etSearch)
+        favGrid = findViewById(R.id.favGrid)
+        programsList = findViewById(R.id.programsList)
+        tvAdjustProgram = findViewById(R.id.tvAdjustProgram)
+        tvTempLabel = findViewById(R.id.tvTempLabel)
+        tempChips = findViewById(R.id.tempChips)
+        tvSpinLabel = findViewById(R.id.tvSpinLabel)
+        spinChips = findViewById(R.id.spinChips)
+        soilChips = findViewById(R.id.soilChips)
+        btnDelayMinus = findViewById(R.id.btnDelayMinus)
+        tvDelayValue = findViewById(R.id.tvDelayValue)
+        btnDelayPlus = findViewById(R.id.btnDelayPlus)
+        btnLaunchProgram = findViewById(R.id.btnLaunchProgram)
+        tvLaunchFeedback = findViewById(R.id.tvLaunchFeedback)
+        tvStatsTitle = findViewById(R.id.tvStatsTitle)
+        tvStatCycles = findViewById(R.id.tvStatCycles)
+        tvStatTime = findViewById(R.id.tvStatTime)
+        tvStatDone = findViewById(R.id.tvStatDone)
+        historyList = findViewById(R.id.historyList)
+        tvHistoryEmpty = findViewById(R.id.tvHistoryEmpty)
+        tvDiagLine1 = findViewById(R.id.tvDiagLine1)
+        tvDiagLine2 = findViewById(R.id.tvDiagLine2)
+    }
+
+    private fun wireEvents() {
+        findViewById<View>(R.id.btnSettings).setOnClickListener { showSettingsDialog() }
+        findViewById<View>(R.id.btnGoPrograms).setOnClickListener { switchTab(1) }
+        findViewById<View>(R.id.navHome).setOnClickListener { switchTab(0) }
+        findViewById<View>(R.id.navPrograms).setOnClickListener { switchTab(1) }
+        findViewById<View>(R.id.navHistory).setOnClickListener { switchTab(2) }
+        findViewById<View>(R.id.btnRawJson).setOnClickListener { showRawDialog() }
+        findViewById<View>(R.id.btnExport).setOnClickListener { showExportDialog() }
+        findViewById<View>(R.id.btnClearHistory).setOnClickListener { confirmClearHistory() }
+
+        btnStart.setOnClickListener { if (btnStart.isEnabled) sendCommand("start") }
+        btnPause.setOnClickListener { if (btnPause.isEnabled) sendCommand("pause") }
+        btnStop.setOnClickListener { if (btnStop.isEnabled) sendCommand("stop") }
+        btnLaunchProgram.setOnClickListener { launchSelectedProgram() }
+
+        btnDelayMinus.setOnClickListener {
+            selDelay = (selDelay - 30).coerceAtLeast(0)
+            renderPrograms()
+        }
+        btnDelayPlus.setOnClickListener {
+            selDelay = (selDelay + 30).coerceAtMost(1410)
+            renderPrograms()
+        }
+        etSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) { renderPrograms() }
+        })
+    }
+
+    // -------------------------------------------------------------- réseau
+
+    private fun startPolling() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (isActive) {
+                    refreshNow()
+                    delay(4000L)
+                }
+            }
+        }
+    }
+
+    private suspend fun refreshNow() {
+        if (::pairingUi.isInitialized && pairingUi.isRunning) return
+        val client = MachineClient(prefs.ip, prefs.port, prefs.key)
+        prefs.lastPollAt = System.currentTimeMillis()
+        val result = withContext(Dispatchers.IO) { runCatching { client.read() } }
+        val now = System.currentTimeMillis()
+        result.onSuccess { r ->
+            val st = Protocol.normalizeStatus(r.fields, prefs.remtimeUnit).copy(
+                online = true,
+                latencyMs = r.latencyMs,
+                rawJson = r.rawJson,
+                encoding = r.encoding,
+                polledAt = now,
+            )
+            status = applyProgress(st)
+            prefs.lastRawJson = r.rawJson
+            history.update(status!!, now)
+            prefs.monitorLastState = status!!.state
+        }.onFailure { e ->
+            status = (status ?: MachineStatus()).copy(
+                online = false,
+                commError = e.message ?: "Erreur réseau",
+                polledAt = now,
+            )
+            cycleTotalSeconds = null
+        }
+        renderAll()
+    }
+
+    private fun applyProgress(st: MachineStatus): MachineStatus {
+        if (st.state in Protocol.ACTIVE_STATES) {
+            if (cycleTotalSeconds == null && st.remainingSeconds != null && st.remainingSeconds!! > 0) {
+                cycleTotalSeconds = st.remainingSeconds
+            }
+            val total = cycleTotalSeconds
+            if (total != null && total > 0 && st.remainingSeconds != null) {
+                val ratio = 1f - (st.remainingSeconds!!.toFloat() / total.toFloat())
+                return st.copy(progressPercent = (ratio * 100f).coerceIn(0f, 100f))
+            }
+            return st.copy(progressPercent = st.progressPercent ?: 0f)
+        }
+        cycleTotalSeconds = null
+        if (st.state == "finished") return st.copy(progressPercent = 100f)
+        return st.copy(progressPercent = null)
+    }
+
+    private fun sendCommand(action: String) {
+        val s = status
+        if (s == null || !s.online) {
+            setFeedback("Machine hors ligne : commande refusée.", ok = false)
+            return
+        }
+        if (s.remoteControlActive != true) {
+            setFeedback("Télécommande inactive sur la machine. Activez-la sur le bandeau de la machine.", ok = false)
+            return
+        }
+        val payload = try {
+            Protocol.buildCommand(action, s.rawFields)
+        } catch (e: Exception) {
+            setFeedback(e.message ?: "Commande impossible.", ok = false)
+            return
+        }
+        setFeedback("Envoi de la commande…", ok = true)
+        lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching { MachineClient(prefs.ip, prefs.port, prefs.key).write(payload) }
+            }
+            res.onSuccess {
+                val msg = when (action) {
+                    "start" -> Protocol.COMMAND_MESSAGES_START
+                    "pause" -> Protocol.COMMAND_MESSAGES_PAUSE
+                    else -> Protocol.COMMAND_MESSAGES_STOP
+                }
+                setFeedback("✓ $msg", ok = true)
+            }.onFailure { e ->
+                setFeedback("✕ ${e.message ?: "Commande refusée."}", ok = false)
+            }
+            delay(900L)
+            refreshNow()
+        }
+    }
+
+    private fun launchSelectedProgram() {
+        launchProgram(selectedProgram, selTemp, selSpin, selSoil, if (selDelay > 0) selDelay else null)
+    }
+
+    private fun launchProgram(program: Program, temp: Int?, spin: Int?, soil: Int?, delayMin: Int?) {
+        val s = status
+        if (s == null || !s.online) {
+            setFeedback("Machine hors ligne : commande refusée.", ok = false)
+            return
+        }
+        if (s.remoteControlActive != true) {
+            setFeedback("Télécommande inactive sur la machine. Activez-la sur le bandeau de la machine.", ok = false)
+            return
+        }
+        val payload = try {
+            Protocol.buildProgramStart(program, temp, spin, soil, delayMin)
+        } catch (e: Exception) {
+            setFeedback("✕ ${e.message ?: "Réglages invalides."}", ok = false)
+            return
+        }
+        setFeedback("Envoi de la commande…", ok = true)
+        lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching { MachineClient(prefs.ip, prefs.port, prefs.key).write(payload) }
+            }
+            res.onSuccess {
+                val details = ArrayList<String>()
+                if (temp != null) details.add("$temp °C")
+                if (spin != null) details.add(if (spin == 0) "sans essorage" else "$spin tr/min")
+                if (soil != null) details.add("salissure $soil")
+                if (delayMin != null && delayMin > 0) details.add("départ différé ${formatDelay(delayMin)}")
+                val suffix = if (details.isEmpty()) "" else " (${details.joinToString(", ")})"
+                setFeedback("✓ Lavage « ${program.name} » lancé$suffix.", ok = true)
+                prefs.lastLaunch = JSONObject().apply {
+                    put("program", program.key)
+                    if (temp != null) put("temp", temp)
+                    if (spin != null) put("spin", spin)
+                    if (soil != null) put("soil", soil)
+                    if (delayMin != null) put("delay", delayMin)
+                }.toString()
+            }.onFailure { e ->
+                setFeedback("✕ ${e.message ?: "Commande refusée."}", ok = false)
+            }
+            delay(900L)
+            refreshNow()
+        }
+    }
+
+    private fun setFeedback(message: String, ok: Boolean) {
+        val color = if (ok) cGreen else cRed
+        for (tv in listOf(tvCommandFeedback, tvLaunchFeedback)) {
+            tv.visibility = View.VISIBLE
+            tv.text = message
+            tv.setTextColor(color)
+        }
+        if (::tvCommandFeedback.isInitialized) renderHome() // réapplique l'état des boutons sans effacer le message
+        if (::tvCommandFeedback.isInitialized) {
+            tvCommandFeedback.text = message
+            tvCommandFeedback.setTextColor(color)
+        }
+        if (::tvLaunchFeedback.isInitialized) {
+            tvLaunchFeedback.text = message
+            tvLaunchFeedback.setTextColor(color)
+        }
+    }
+
+    // -------------------------------------------------------------- rendu
+
+    private fun renderAll() {
+        renderHeader()
+        renderHome()
+        renderHistory()
+    }
+
+    private fun renderHeader() {
+        val s = status
+        val online = s?.online == true
+        tvSubtitle.text = when {
+            s == null -> "Connexion…"
+            online -> "En ligne · ${prefs.ip}"
+            prefs.ip.isEmpty() -> "Adresse IP non réglée"
+            else -> "Hors ligne · ${prefs.ip}"
+        }
+        dotStatus.backgroundTintList = ColorStateList.valueOf(if (online) cGreen else cDim)
+
+        when {
+            online && s?.remoteControlActive == true -> stylePill(tvRemotePill, "Contrôle à distance : Actif", R.drawable.bg_pill_accent, cAccent)
+            online && s?.remoteControlActive == false -> stylePill(tvRemotePill, "Contrôle à distance : Inactif", R.drawable.bg_pill_amber, cAmber)
+            else -> stylePill(tvRemotePill, "Contrôle à distance : —", R.drawable.bg_pill_gray, cMuted)
+        }
+    }
+
+    private fun stylePill(tv: TextView, text: String, bg: Int, color: Int) {
+        tv.text = text
+        tv.setBackgroundResource(bg)
+        tv.setTextColor(color)
+    }
+
+    private fun renderHome() {
+        val s = status
+        val online = s?.online == true
+
+        // Bannière d'erreur machine
+        if (s != null && online && s.errorCode != null) {
+            tvErrorBanner.visibility = View.VISIBLE
+            tvErrorBanner.text = "Erreur machine : ${s.errorCode}${if (s.errorLabel != null) " — ${s.errorLabel}" else ""}"
+        } else {
+            tvErrorBanner.visibility = View.GONE
+        }
+
+        // Anneau + salutation
+        val ringColor: Int
+        val ringTitleColor = cText
+        when {
+            s == null || !online -> {
+                tvGreeting.text = "Bonjour !"
+                tvGreetingSub.text = "Machine injoignable"
+                ringColor = cDim
+                ringView.progress = null
+                ringView.title = "—"
+                ringView.line2 = "Hors ligne"
+                ringView.line3 = "Vérifiez le Wi-Fi et l'adresse IP"
+            }
+            s.state == "running" || s.state == "paused" -> {
+                val remaining = s.remainingSeconds
+                val endText = if (remaining != null) "Fin estimée vers ${formatClock(s.polledAt + remaining * 1000L)}" else "Temps restant inconnu"
+                if (s.state == "running") {
+                    tvGreeting.text = "Lavage en cours"
+                    tvGreetingSub.text = listOfNotNull(s.programLabel, s.phaseLabel).joinToString(" · ").ifEmpty { "Cycle en cours" }
+                    ringColor = cAccent
+                    ringView.line2 = s.phaseLabel?.takeIf { it != "Aucune" } ?: "Lavage en cours"
+                } else {
+                    tvGreeting.text = "Cycle en pause"
+                    tvGreetingSub.text = s.programLabel ?: "Lavage en pause"
+                    ringColor = cAmber
+                    ringView.line2 = "Cycle en pause"
+                }
+                ringView.progress = (s.progressPercent ?: 0f) / 100f
+                ringView.title = formatHmMin(remaining)
+                ringView.line3 = endText
+                ringView.titleColor = ringTitleColor
+            }
+            s.state == "delayed" || s.state == "delay_selection" -> {
+                tvGreeting.text = "Départ différé"
+                tvGreetingSub.text = s.programLabel ?: "Le cycle démarrera plus tard"
+                ringColor = cAccent
+                ringView.progress = (s.progressPercent ?: 0f) / 100f
+                ringView.title = formatHmMin(s.remainingSeconds)
+                ringView.line2 = "Départ différé"
+                ringView.line3 = if (s.remainingSeconds != null) "Fin estimée vers ${formatClock(s.polledAt + s.remainingSeconds!! * 1000L)}" else "En attente du départ"
+                ringView.titleColor = ringTitleColor
+            }
+            s.state == "finished" -> {
+                tvGreeting.text = "Cycle terminé"
+                tvGreetingSub.text = "Vous pouvez retirer le linge"
+                ringColor = cGreen
+                ringView.progress = 1f
+                ringView.title = "TERMINÉ"
+                ringView.line2 = "Cycle terminé"
+                ringView.line3 = s.programLabel ?: ""
+                ringView.titleColor = cText
+            }
+            s.state == "ready" || s.state == "off" -> {
+                tvGreeting.text = "Bonjour !"
+                tvGreetingSub.text = if (s.state == "ready") "Machine prête à laver" else "Machine allumée en veille"
+                ringColor = cAccent
+                ringView.progress = null
+                ringView.title = if (s.state == "ready") "PRÊTE" else "ARRÊTÉE"
+                ringView.line2 = if (s.state == "ready") "Aucun cycle en cours" else "Machine en veille"
+                ringView.line3 = if (s.state == "ready") "Prête à recevoir votre linge" else "Allumez la machine pour la piloter"
+                ringView.titleColor = if (s.state == "ready") cAccent else cMuted
+            }
+            s.state == "error" -> {
+                tvGreeting.text = "Erreur machine"
+                tvGreetingSub.text = s.errorLabel ?: "Consultez le code d'erreur"
+                ringColor = cRed
+                ringView.progress = null
+                ringView.title = "ERREUR"
+                ringView.line2 = s.errorCode ?: "Erreur"
+                ringView.line3 = s.errorLabel ?: ""
+                ringView.titleColor = cRed
+            }
+            else -> {
+                tvGreeting.text = "Bonjour !"
+                tvGreetingSub.text = s.stateLabel
+                ringColor = cDim
+                ringView.progress = null
+                ringView.title = s.stateLabel.uppercase(Locale.FRENCH)
+                ringView.line2 = ""
+                ringView.line3 = ""
+                ringView.titleColor = cText
+            }
+        }
+        ringView.ringColor = ringColor
+        ringView.invalidate()
+
+        // Chips programme / température / essorage / salissure
+        chipsRow.removeAllViews()
+        if (online && s != null) {
+            s.programLabel?.let { chipsRow.addView(makeChip(it, false, onClick = null)) }
+            s.temperatureC?.let { chipsRow.addView(makeChip("$it °C", false, onClick = null)) }
+            s.spinRpm?.let { chipsRow.addView(makeChip("$it tr/min", false, onClick = null)) }
+            s.soilLevel?.let { chipsRow.addView(makeChip("Salissure $it", false, onClick = null)) }
+        }
+
+        // Étapes du cycle
+        renderPhaseSteps(s, online)
+
+        // Ligne d'info (relevé, ping, télécommande)
+        if (online && s != null) {
+            tvInfoLine.visibility = View.VISIBLE
+            val parts = ArrayList<String>()
+            parts.add("Dernier relevé : ${formatClock(s.polledAt)}")
+            s.latencyMs?.let { parts.add("ping $it ms") }
+            parts.add("Télécommande : ${if (s.remoteControlActive == true) "active" else "inactive"}")
+            tvInfoLine.text = parts.joinToString(" · ")
+            tvInfoLine.setTextColor(if (s.remoteControlActive == false) cAmber else cMuted)
+        } else {
+            tvInfoLine.visibility = View.GONE
+        }
+
+        // Boutons de commande
+        val remoteOk = online && s?.remoteControlActive != false
+        val state = s?.state
+        setBtnEnabled(btnStart, remoteOk && state !in setOf("running", "paused", "delayed", "delay_selection", "error"))
+        setBtnEnabled(btnPause, remoteOk && state == "running")
+        setBtnEnabled(btnStop, remoteOk && state in setOf("running", "paused", "delayed"))
+
+        // Lancement rapide
+        renderQuickLaunch()
+
+        // Favoris (accueil)
+        favoritesRow.removeAllViews()
+        for (fav in Programs.FAVORITES) {
+            favoritesRow.addView(makeFavoriteCard(fav, compact = true) { applyFavorite(fav) })
+        }
+
+        // Diagnostic rapide
+        tvLanIp.text = if (prefs.ip.isEmpty()) "IP : non réglée" else "IP : ${prefs.ip}${if (prefs.port != 80) ":${prefs.port}" else ""}"
+        tvLanPing.text = if (online && s?.latencyMs != null) "Ping : ${s.latencyMs} ms" else "Hors ligne"
+        val latest = history.latest()
+        tvLastCycle.text = if (latest == null) "Aucun cycle" else "${latest.program}\n${latest.endStateLabel}"
+    }
+
+    private fun renderPhaseSteps(s: MachineStatus?, online: Boolean) {
+        phaseRow.removeAllViews()
+        if (s == null || !online || (s.state != "running" && s.state != "paused")) {
+            phaseRow.visibility = View.GONE
+            return
+        }
+        val current = when (s.phaseCode) {
+            "1" -> 0
+            "2" -> 1
+            "3", "4" -> 2
+            "6" -> 3
+            "5" -> 4
+            else -> -1
+        }
+        if (current < 0) {
+            phaseRow.visibility = View.GONE
+            return
+        }
+        phaseRow.visibility = View.VISIBLE
+        val steps = listOf("Prélavage", "Lavage", "Rinçage", "Essorage", "Fin")
+        for ((i, name) in steps.withIndex()) {
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val dot = TextView(this).apply {
+                text = when {
+                    i < current -> "✓"
+                    i == current -> "●"
+                    else -> "○"
+                }
+                textSize = if (i == current) 18f else 15f
+                setTextColor(
+                    when {
+                        i < current -> cGreen
+                        i == current -> cAccent
+                        else -> cDim
+                    }
+                )
+                gravity = Gravity.CENTER
+            }
+            val label = TextView(this).apply {
+                text = name
+                textSize = 10f
+                setTextColor(if (i == current) cAccent else if (i < current) cMuted else cDim)
+                if (i == current) setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+            }
+            col.addView(dot)
+            col.addView(label)
+            if (i == current && s.state == "running") {
+                col.addView(TextView(this).apply {
+                    text = "En cours"
+                    textSize = 9f
+                    setTextColor(cAccent)
+                    gravity = Gravity.CENTER
+                })
+            }
+            phaseRow.addView(col)
+        }
+    }
+
+    private fun renderQuickLaunch() {
+        quickContainer.removeAllViews()
+        val raw = prefs.lastLaunch
+        var launched: JSONObject? = null
+        if (!raw.isNullOrEmpty()) {
+            try {
+                launched = JSONObject(raw)
+            } catch (_: Exception) {
+                launched = null
+            }
+        }
+        val program = launched?.optString("program")?.let { Programs.byKey(it) }
+        if (launched != null && program != null) {
+            val temp = if (launched.has("temp")) launched.optInt("temp") else null
+            val spin = if (launched.has("spin")) launched.optInt("spin") else null
+            val soil = if (launched.has("soil")) launched.optInt("soil") else null
+            val delayMin = if (launched.has("delay")) launched.optInt("delay") else null
+
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.bg_card_inner)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+            }
+            val texts = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            texts.addView(TextView(this).apply {
+                text = "Lancer le dernier cycle"
+                setTextColor(cText)
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+            })
+            val details = ArrayList<String>()
+            details.add(program.name)
+            if (temp != null) details.add("$temp °C")
+            if (spin != null) details.add(if (spin == 0) "sans essorage" else "$spin tr/min")
+            if (soil != null) details.add("salissure $soil")
+            if (delayMin != null && delayMin > 0) details.add("différé ${formatDelay(delayMin)}")
+            texts.addView(TextView(this).apply {
+                text = details.joinToString(" · ")
+                setTextColor(cMuted)
+                textSize = 12f
+                setPadding(0, dp(3), 0, 0)
+            })
+            card.addView(texts)
+            card.addView(TextView(this).apply {
+                text = "Démarrer ⚡"
+                setTextColor(cAccent)
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                setBackgroundResource(R.drawable.bg_chip_selected)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                setOnClickListener { launchProgram(program, temp, spin, soil, delayMin) }
+            })
+            quickContainer.addView(card)
+        } else {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.bg_card_inner)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+            }
+            card.addView(TextView(this).apply {
+                text = "Aucun cycle lancé depuis l'application."
+                setTextColor(cMuted)
+                textSize = 13f
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            card.addView(TextView(this).apply {
+                text = "Choisir"
+                setTextColor(cAccent)
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                setPadding(dp(12), dp(10), dp(4), dp(10))
+                setOnClickListener { switchTab(1) }
+            })
+            quickContainer.addView(card)
+        }
+    }
+
+    private fun makeChip(text: String, selected: Boolean, onClick: (() -> Unit)?): TextView {
+        return TextView(this).apply {
+            this.text = text
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(if (selected) cAccent else cText)
+            setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
+            if (selected) setTypeface(null, Typeface.BOLD)
+            setPadding(dp(13), dp(9), dp(13), dp(9))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(8) }
+            if (onClick != null) setOnClickListener { onClick() }
+        }
+    }
+
+    private fun makeFavoriteCard(fav: Favorite, compact: Boolean, onClick: () -> Unit): LinearLayout {
+        val program = Programs.byKey(fav.programKey)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_card_inner)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setOnClickListener { onClick() }
+        }
+        val title = TextView(this).apply {
+            text = fav.label
+            setTextColor(cText)
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+        }
+        val sub = TextView(this).apply {
+            val bits = ArrayList<String>()
+            program?.let { bits.add(it.name) }
+            fav.temperatureC?.let { bits.add("$it °C") }
+            fav.spinRpm?.let { bits.add("$it tr/min") }
+            text = if (compact) (fav.temperatureC?.let { "$it °C · " } ?: "") + "${fav.spinRpm ?: 0} tr/min" else bits.joinToString(" · ")
+            setTextColor(cMuted)
+            textSize = 10f
+            setPadding(0, dp(2), 0, 0)
+        }
+        card.addView(title)
+        card.addView(sub)
+        card.layoutParams = LinearLayout.LayoutParams(
+            if (compact) dp(136) else 0, ViewGroup.LayoutParams.WRAP_CONTENT,
+            if (compact) 0f else 1f
+        ).apply { if (compact) marginEnd = dp(8) else marginEnd = dp(8) }
+        return card
+    }
+
+    private fun renderPrograms() {
+        // Favoris (grille 2 x 2)
+        favGrid.removeAllViews()
+        val favRows = Programs.FAVORITES.chunked(2)
+        for (rowFavs in favRows) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
+            }
+            for (fav in rowFavs) {
+                val card = makeFavoriteCard(fav, compact = false) { applyFavorite(fav) }
+                val p = Programs.byKey(fav.programKey)
+                if (p != null && selectedProgram.key == p.key && selTemp == fav.temperatureC) {
+                    card.setBackgroundResource(R.drawable.bg_card_selected)
+                }
+                val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                lp.marginEnd = dp(8)
+                card.layoutParams = lp
+                row.addView(card)
+            }
+            if (rowFavs.size == 1) {
+                row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { marginEnd = dp(8) })
+            }
+            favGrid.addView(row)
+        }
+
+        // Liste des programmes filtrée
+        val query = etSearch.text.toString().trim().lowercase(Locale.FRENCH)
+        val filtered = Programs.ALL.filter { p ->
+            query.isEmpty() ||
+                p.name.lowercase(Locale.FRENCH).contains(query) ||
+                p.appName.lowercase(Locale.FRENCH).contains(query) ||
+                p.description.lowercase(Locale.FRENCH).contains(query) ||
+                p.aliases.any { it.lowercase(Locale.FRENCH).contains(query) }
+        }
+        programsList.removeAllViews()
+        if (filtered.isEmpty()) {
+            programsList.addView(TextView(this).apply {
+                text = "Aucun programme trouvé."
+                setTextColor(cMuted)
+                textSize = 13f
+                setPadding(0, dp(8), 0, dp(8))
+            })
+        }
+        for (p in filtered) {
+            val selected = p.key == selectedProgram.key
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(if (selected) R.drawable.bg_card_selected else R.drawable.bg_card_inner)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
+                setOnClickListener { selectProgram(p) }
+            }
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            col.addView(TextView(this).apply {
+                text = "${p.name}  ${p.appName}"
+                setTextColor(cText)
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+            })
+            col.addView(TextView(this).apply {
+                text = p.description
+                setTextColor(cMuted)
+                textSize = 11f
+                setPadding(0, dp(2), 0, 0)
+            })
+            col.addView(TextView(this).apply {
+                text = "Code ${p.code} · Sélecteur ${p.selector}"
+                setTextColor(cDim)
+                textSize = 10f
+                setPadding(0, dp(2), 0, 0)
+            })
+            row.addView(col)
+            row.addView(TextView(this).apply {
+                text = "›"
+                setTextColor(if (selected) cAccent else cMuted)
+                textSize = 20f
+                setPadding(dp(8), 0, 0, 0)
+            })
+            programsList.addView(row)
+        }
+
+        // Ajustements
+        tvAdjustProgram.text = "${selectedProgram.name} — code ${selectedProgram.code} · sélecteur ${selectedProgram.selector}"
+
+        // Température
+        tempChips.removeAllViews()
+        if (selectedProgram.temperatures.isEmpty()) {
+            tvTempLabel.visibility = View.VISIBLE
+            tempChips.addView(TextView(this).apply {
+                text = "Non réglable pour ce programme."
+                setTextColor(cMuted)
+                textSize = 12f
+                setBackgroundResource(R.drawable.bg_card_inner)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+            })
+        } else {
+            tvTempLabel.visibility = View.VISIBLE
+            tempChips.addView(makeChip("Auto", selTemp == null) { selTemp = null; renderPrograms() })
+            for (t in selectedProgram.temperatures) {
+                val label = if (t == 0) "Froid (0 °C)" else "$t °C"
+                tempChips.addView(makeChip(label, selTemp == t) { selTemp = t; renderPrograms() })
+            }
+        }
+
+        // Essorage
+        spinChips.removeAllViews()
+        if (selectedProgram.spins.isEmpty()) {
+            tvSpinLabel.visibility = View.VISIBLE
+            spinChips.addView(TextView(this).apply {
+                text = "Sans essorage pour ce programme."
+                setTextColor(cMuted)
+                textSize = 12f
+                setBackgroundResource(R.drawable.bg_card_inner)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+            })
+        } else {
+            tvSpinLabel.visibility = View.VISIBLE
+            spinChips.addView(makeChip("Auto", selSpin == null) { selSpin = null; renderPrograms() })
+            spinChips.addView(makeChip("Sans", selSpin == 0) { selSpin = 0; renderPrograms() })
+            for (sp in selectedProgram.spins) {
+                spinChips.addView(makeChip("$sp tr/min", selSpin == sp) { selSpin = sp; renderPrograms() })
+            }
+        }
+
+        // Salissure
+        soilChips.removeAllViews()
+        soilChips.addView(makeChip("Auto (3)", selSoil == null) { selSoil = null; renderPrograms() })
+        soilChips.addView(makeChip("1 · Peu", selSoil == 1) { selSoil = 1; renderPrograms() })
+        soilChips.addView(makeChip("2 · Moyen", selSoil == 2) { selSoil = 2; renderPrograms() })
+        soilChips.addView(makeChip("3 · Très", selSoil == 3) { selSoil = 3; renderPrograms() })
+
+        // Départ différé
+        tvDelayValue.text = formatDelay(selDelay)
+        btnDelayMinus.alpha = if (selDelay <= 0) 0.35f else 1f
+        btnDelayPlus.alpha = if (selDelay >= 1410) 0.35f else 1f
+    }
+
+    private fun renderHistory() {
+        val cycles = history.all()
+        val month = YearMonth.now()
+        val zone = ZoneId.systemDefault()
+        val monthCycles = cycles.filter {
+            YearMonth.from(Instant.ofEpochMilli(it.startedAt).atZone(zone)) == month
+        }
+        val monthName = month.month.getDisplayName(TextStyle.FULL, Locale.FRENCH)
+        tvStatsTitle.text = "Statistiques (${monthName.replaceFirstChar { it.uppercase(Locale.FRENCH) }})"
+        tvStatCycles.text = monthCycles.size.toString()
+        val totalSeconds = monthCycles.sumOf { it.durationSeconds ?: 0L }
+        tvStatTime.text = if (totalSeconds > 0) formatDurationSpoken(totalSeconds) else "—"
+        tvStatDone.text = monthCycles.count { it.endState == "finished" }.toString()
+
+        historyList.removeAllViews()
+        if (cycles.isEmpty()) {
+            tvHistoryEmpty.visibility = View.VISIBLE
+        } else {
+            tvHistoryEmpty.visibility = View.GONE
+            for (c in cycles.take(30)) {
+                historyList.addView(makeHistoryItem(c))
+            }
+        }
+
+        // Diagnostic
+        val s = status
+        if (s != null && s.online) {
+            tvDiagLine1.text = "Dernière réponse : OK · ${s.latencyMs ?: "—"} ms · ${formatClock(s.polledAt)}"
+            tvDiagLine2.text = "IP machine : ${prefs.ip}${if (prefs.port != 80) ":${prefs.port}" else ""} · Clé : ${if (prefs.key.isNotEmpty()) "configurée" else "aucune"}"
+        } else {
+            tvDiagLine1.text = if (s?.commError != null) "Dernière réponse : ${s.commError}" else "Dernière réponse : —"
+            tvDiagLine2.text = "IP machine : ${prefs.ip}${if (prefs.port != 80) ":${prefs.port}" else ""} · Clé : ${if (prefs.key.isNotEmpty()) "configurée" else "aucune"}"
+        }
+    }
+
+    private fun makeHistoryItem(c: CycleRecord): LinearLayout {
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        wrapper.addView(TextView(this).apply {
+            text = formatCycleDate(c.startedAt)
+            setTextColor(cDim)
+            textSize = 11f
+            setPadding(dp(2), dp(8), 0, dp(4))
+        })
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val icon = TextView(this).apply {
+            text = categoryEmoji(c.program)
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.bg_card_inner)
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
+        }
+        row.addView(icon)
+
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setPadding(dp(10), 0, dp(8), 0)
+        }
+        val bits = ArrayList<String>()
+        bits.add(c.program)
+        c.temperatureC?.let { bits.add("$it °C") }
+        c.spinRpm?.let { bits.add("$it tr/min") }
+        col.addView(TextView(this).apply {
+            text = bits.joinToString(" · ")
+            setTextColor(cText)
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+        })
+        val endTime = c.endedAt?.let { " · Fin à ${formatClock(it)}" } ?: " · En cours"
+        col.addView(TextView(this).apply {
+            text = "Durée réelle : ${if (c.durationSeconds != null) formatDurationSpoken(c.durationSeconds) else "—"}$endTime"
+            setTextColor(cMuted)
+            textSize = 11f
+            setPadding(0, dp(2), 0, 0)
+        })
+        if (c.errorCode != null) {
+            col.addView(TextView(this).apply {
+                text = "${c.errorCode}${if (c.errorLabel != null) " — ${c.errorLabel}" else ""}"
+                setTextColor(cRed)
+                textSize = 11f
+                setPadding(0, dp(2), 0, 0)
+            })
+        }
+        row.addView(col)
+
+        val (bg, color) = when (c.endState) {
+            "finished" -> R.drawable.bg_pill_green to cGreen
+            "error" -> R.drawable.bg_pill_red to cRed
+            "interrupted" -> R.drawable.bg_pill_gray to cMuted
+            else -> R.drawable.bg_pill_accent to cAccent
+        }
+        row.addView(TextView(this).apply {
+            text = c.endStateLabel
+            setTextColor(color)
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setBackgroundResource(bg)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+        })
+        wrapper.addView(row)
+        wrapper.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply {
+                topMargin = dp(10)
+            }
+            setBackgroundColor(cBorder)
+        })
+        return wrapper
+    }
+
+    private fun categoryEmoji(program: String): String {
+        val p = Programs.ALL.firstOrNull { program.startsWith(it.name) || program.contains(it.name) }
+        return when (p?.category) {
+            "coton" -> "👕"
+            "synthetique" -> "⇄"
+            "delicat" -> "❋"
+            "laine" -> "🧶"
+            "rapide" -> "⚡"
+            "rincage" -> "💧"
+            else -> "◎"
+        }
+    }
+
+    private fun formatCycleDate(ms: Long): String {
+        val zone = ZoneId.systemDefault()
+        val dt = Instant.ofEpochMilli(ms).atZone(zone)
+        val date = dt.toLocalDate()
+        val today = LocalDate.now(zone)
+        val time = dt.format(DateTimeFormatter.ofPattern("HH:mm"))
+        return when (date) {
+            today -> "Aujourd'hui, $time"
+            today.minusDays(1) -> "Hier, $time"
+            else -> String.format(
+                Locale.FRENCH, "%02d %s, %s",
+                date.dayOfMonth,
+                date.month.getDisplayName(TextStyle.SHORT, Locale.FRENCH),
+                time
+            )
+        }
+    }
+
+    // -------------------------------------------------------------- actions UI
+
+    private fun setBtnEnabled(tv: TextView, enabled: Boolean) {
+        tv.isEnabled = enabled
+        tv.alpha = if (enabled) 1f else 0.38f
+    }
+
+    private fun selectProgram(p: Program) {
+        selectedProgram = p
+        selTemp = null
+        selSpin = null
+        selSoil = null
+        selDelay = 0
+        renderPrograms()
+    }
+
+    private fun applyFavorite(fav: Favorite) {
+        val p = Programs.byKey(fav.programKey) ?: return
+        selectedProgram = p
+        selTemp = fav.temperatureC
+        selSpin = fav.spinRpm
+        selSoil = null
+        selDelay = 0
+        switchTab(1)
+        renderPrograms()
+    }
+
+    private fun switchTab(tab: Int) {
+        currentTab = tab
+        scrollHome.visibility = if (tab == 0) View.VISIBLE else View.GONE
+        scrollPrograms.visibility = if (tab == 1) View.VISIBLE else View.GONE
+        scrollHistory.visibility = if (tab == 2) View.VISIBLE else View.GONE
+        styleNav(R.id.tvNavHomeIcon, R.id.tvNavHomeLabel, tab == 0)
+        styleNav(R.id.tvNavProgramsIcon, R.id.tvNavProgramsLabel, tab == 1)
+        styleNav(R.id.tvNavHistoryIcon, R.id.tvNavHistoryLabel, tab == 2)
+    }
+
+    private fun styleNav(iconId: Int, labelId: Int, active: Boolean) {
+        val color = if (active) cAccent else cMuted
+        findViewById<TextView>(iconId).setTextColor(color)
+        findViewById<TextView>(labelId).apply {
+            setTextColor(color)
+            setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
+        }
+    }
+
+    // -------------------------------------------------------------- dialogues
+
+    private fun showSettingsDialog() {
+        val view = layoutInflater.inflate(R.layout.dialog_settings, null)
+        val etIp = view.findViewById<EditText>(R.id.etIp)
+        val etPort = view.findViewById<EditText>(R.id.etPort)
+        val etKey = view.findViewById<EditText>(R.id.etKey)
+        val rgUnit = view.findViewById<RadioGroup>(R.id.rgUnit)
+        val btnScanLan = view.findViewById<TextView>(R.id.btnScanLan)
+        val tvScanResult = view.findViewById<TextView>(R.id.tvScanResult)
+        val btnPairing = view.findViewById<TextView>(R.id.btnPairing)
+        val btnPairDetails = view.findViewById<TextView>(R.id.btnPairDetails)
+        val cbMonitor = view.findViewById<CheckBox>(R.id.cbMonitor)
+        etIp.setText(prefs.ip)
+        etPort.setText(prefs.port.toString())
+        etKey.setText(prefs.key)
+        if (prefs.remtimeUnit == "minutes") rgUnit.check(R.id.rbMinutes) else rgUnit.check(R.id.rbSeconds)
+        cbMonitor.isChecked = prefs.monitorEnabled
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Réglages de la connexion")
+            .setView(view)
+            .setPositiveButton("Enregistrer", null)
+            .setNegativeButton("Annuler", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                var ip = etIp.text.toString().trim()
+                ip = ip.removePrefix("http://").removePrefix("https://").trimEnd('/')
+                val slash = ip.indexOf('/')
+                if (slash >= 0) ip = ip.substring(0, slash)
+                if (ip.isEmpty()) {
+                    Toast.makeText(this, "Adresse IP vide.", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val port = etPort.text.toString().trim().toIntOrNull()?.takeIf { it in 1..65535 } ?: 80
+                val key = etKey.text.toString().trim()
+                if (key.isNotEmpty() && key.length != 16) {
+                    Toast.makeText(this, "La clé CANDY_KEY doit faire 16 caractères (ou être vide).", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                prefs.ip = ip
+                prefs.port = port
+                prefs.key = key
+                prefs.remtimeUnit = if (rgUnit.checkedRadioButtonId == R.id.rbMinutes) "minutes" else "seconds"
+                prefs.monitorEnabled = cbMonitor.isChecked
+                updateMonitor()
+                status = null
+                cycleTotalSeconds = null
+                tvSubtitle.text = "Connexion…"
+                dialog.dismiss()
+                lifecycleScope.launch { refreshNow() }
+            }
+            btnScanLan.setOnClickListener {
+                tvScanResult.visibility = View.VISIBLE
+                tvScanResult.text = "Recherche sur le réseau local (quelques secondes)…"
+                val key = etKey.text.toString().trim()
+                lifecycleScope.launch {
+                    val res = withContext(Dispatchers.IO) {
+                        runCatching { LanScanner.findMachine(key, 80, 600) }.getOrDefault(emptyList())
+                    }
+                    if (res.isEmpty()) {
+                        tvScanResult.text = "Aucune machine Simply-Fi trouvée. Vérifiez que le téléphone est sur le Wi-Fi maison et que la clé est correcte."
+                    } else {
+                        etIp.setText(res.first().ip)
+                        tvScanResult.text = "Machine trouvée : ${res.first().ip}"
+                    }
+                }
+            }
+            btnPairing.setOnClickListener {
+                dialog.dismiss()
+                showPairingDialog()
+            }
+            btnPairDetails.setOnClickListener { pairingUi.showDetails() }
+        }
+        dialog.show()
+    }
+
+    // ---------------------------------------------------- appairage Wi-Fi
+
+    private fun showPairingDialog() {
+        pairingUi.show()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_NOTIF) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                Toast.makeText(this, "Notifications refusées : la fin de cycle ne sera pas signalée.", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+        pairingUi.onRequestPermissionsResult(requestCode, grantResults)
+    }
+
+    /** Démarre ou arrête la surveillance en arrière-plan selon les réglages. */
+    private fun updateMonitor() {
+        if (!prefs.monitorEnabled) {
+            CycleMonitorService.stop(this)
+            return
+        }
+        CycleMonitorService.start(this)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            !prefs.notifAsked
+        ) {
+            prefs.notifAsked = true
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
+        }
+    }
+
+    companion object {
+        private const val REQ_NOTIF = 4202
+    }
+
+    private fun showRawDialog() {
+        val s = status
+        val header = "Décodage : ${s?.encoding ?: "—"} · Relevé : ${if (s != null) formatClock(s.polledAt) else "—"}\n\n"
+        val body = prefs.lastRawJson ?: "Aucune donnée brute disponible. La machine doit être en ligne."
+        val text = header + body
+        val tv = TextView(this).apply {
+            this.text = text
+            textSize = 11f
+            setTextColor(cText)
+            typeface = Typeface.MONOSPACE
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setTextIsSelectable(true)
+        }
+        val scroll = ScrollView(this).apply { addView(tv) }
+        AlertDialog.Builder(this)
+            .setTitle("JSON brut & mapping")
+            .setView(scroll)
+            .setPositiveButton("Fermer", null)
+            .show()
+    }
+
+    private fun showExportDialog() {
+        val items = arrayOf("Exporter en JSON (texte à partager)", "Exporter en CSV (texte à partager)")
+        AlertDialog.Builder(this)
+            .setTitle("Exporter l'historique")
+            .setItems(items) { _, which ->
+                val text = if (which == 0) exportJson() else exportCsv()
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "Historique Candy Bianca")
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                startActivity(Intent.createChooser(intent, "Exporter l'historique"))
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    private fun exportJson(): String {
+        val arr = JSONArray()
+        val iso = DateTimeFormatter.ISO_OFFSET_DATE_TIME.withZone(ZoneId.systemDefault())
+        for (c in history.all()) {
+            arr.put(JSONObject().apply {
+                put("debut", iso.format(Instant.ofEpochMilli(c.startedAt)))
+                put("programme", c.program)
+                if (c.temperatureC != null) put("temperature_c", c.temperatureC)
+                if (c.spinRpm != null) put("essorage_tr_min", c.spinRpm)
+                if (c.durationSeconds != null) put("duree_s", c.durationSeconds)
+                put("resultat", c.endStateLabel)
+                if (c.errorCode != null) put("erreur", "${c.errorCode} ${c.errorLabel ?: ""}".trim())
+            })
+        }
+        return arr.toString(2)
+    }
+
+    private fun exportCsv(): String {
+        val sb = StringBuilder()
+        sb.append("debut;programme;temperature_c;essorage_tr_min;duree_s;resultat;erreur\n")
+        val iso = DateTimeFormatter.ISO_OFFSET_DATE_TIME.withZone(ZoneId.systemDefault())
+        for (c in history.all()) {
+            sb.append(iso.format(Instant.ofEpochMilli(c.startedAt))).append(';')
+            sb.append(c.program.replace(";", ",")).append(';')
+            sb.append(c.temperatureC ?: "").append(';')
+            sb.append(c.spinRpm ?: "").append(';')
+            sb.append(c.durationSeconds ?: "").append(';')
+            sb.append(c.endStateLabel).append(';')
+            sb.append(c.errorCode?.let { "$it ${c.errorLabel ?: ""}".trim() } ?: "").append('\n')
+        }
+        return sb.toString()
+    }
+
+    private fun confirmClearHistory() {
+        AlertDialog.Builder(this)
+            .setTitle("Effacer l'historique")
+            .setMessage("Supprimer tous les cycles enregistrés dans l'application ?")
+            .setPositiveButton("Effacer") { _, _ ->
+                history.clear()
+                renderHistory()
+                renderHome()
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+}
