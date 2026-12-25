@@ -105,6 +105,13 @@ Python (dossier parent) et ne la modifie pas.
   moyenne des cycles terminés, le nombre d'erreurs, un graphique à barres des cycles des 8 dernières
   semaines (lundi → dimanche) et les 5 programmes les plus utilisés avec leur part en %. Tout est calculé
   à partir des cycles déjà enregistrés, sans nouvelle donnée.
+- **Guide d'installation et d'appairage** (⚙ → « Guide d'installation et d'appairage ») : liste
+  de vérifications en direct avec état ✓ / ⚠ / ✕ et bouton d'action vers le bon réglage Android ou
+  l'écran utile : Wi-Fi activé et Wi-Fi maison connecté (nom), localisation Android activée,
+  autorisations de l'app (Appareils à proximité + Localisation), notifications autorisées, batterie
+  sans restriction, notification de fin de cycle activée, adresse IP, clé machine (facultative) et
+  réponse de la machine. La liste se rafraîchit au retour dans l'app et avec « Actualiser ». Des
+  étapes résument l'installation sur un nouveau téléphone (APK, appairage, batterie, widget, restauration).
 - **Favoris personnalisables** (onglet Programmes, bouton « Gérer ») : jusqu'à 6 favoris, chacun avec
   un programme, une température (ou Auto) et un essorage (ou Auto / Sans). « Modifier » et « ✕ »
   changent ou suppriment un favori ; « Ajouter » en crée un. Chaque carte de favori a un bouton

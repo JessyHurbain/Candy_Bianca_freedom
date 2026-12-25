@@ -190,6 +190,7 @@ class MainActivity : AppCompatActivity() {
             if (prefs.appLockEnabled && locked) showUnlock()
         }
         pairingUi.onResume()
+        refreshSetupGuide()
     }
 
     // ------------------------------------------------------------- verrou
@@ -1641,6 +1642,7 @@ class MainActivity : AppCompatActivity() {
         val btnPairing = view.findViewById<TextView>(R.id.btnPairing)
         val btnPairDetails = view.findViewById<TextView>(R.id.btnPairDetails)
         val btnGuide = view.findViewById<TextView>(R.id.btnGuide)
+        val btnSetupGuide = view.findViewById<TextView>(R.id.btnSetupGuide)
         val btnKeyToggle = view.findViewById<TextView>(R.id.btnKeyToggle)
         val cbMonitor = view.findViewById<CheckBox>(R.id.cbMonitor)
         val cbQuiet = view.findViewById<CheckBox>(R.id.cbQuietHours)
@@ -1779,9 +1781,229 @@ class MainActivity : AppCompatActivity() {
             }
             btnPairDetails.setOnClickListener { pairingUi.showDetails() }
             btnGuide.setOnClickListener { showErrorGuideDialog() }
+            btnSetupGuide.setOnClickListener {
+                dialog.dismiss()
+                showSetupGuideDialog()
+            }
             btnSetPin.setOnClickListener { showPinSetupDialog() }
         }
         dialog.show()
+    }
+
+    // -------------------------------------- guide d'installation et d'appairage
+
+    private var setupGuideDialog: AlertDialog? = null
+    private var setupGuideRefresh: (() -> Unit)? = null
+
+    private fun refreshSetupGuide() {
+        if (setupGuideDialog?.isShowing == true) setupGuideRefresh?.invoke()
+    }
+
+    private fun setupGuideInput(): SetupGuide.Input {
+        val wifi = applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
+        val wifiEnabled = try {
+            wifi?.isWifiEnabled == true
+        } catch (_: Exception) {
+            false
+        }
+        val ssid = try {
+            wifi?.connectionInfo?.ssid?.trim('"')?.takeIf {
+                it.isNotBlank() && !it.contains("unknown", ignoreCase = true)
+            }
+        } catch (_: Exception) {
+            null
+        }
+        val locationEnabled = try {
+            val lm = getSystemService(android.location.LocationManager::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                lm?.isLocationEnabled == true
+            } else {
+                android.provider.Settings.Secure.getInt(
+                    contentResolver,
+                    android.provider.Settings.Secure.LOCATION_MODE,
+                    android.provider.Settings.Secure.LOCATION_MODE_OFF,
+                ) != android.provider.Settings.Secure.LOCATION_MODE_OFF
+            }
+        } catch (_: Exception) {
+            false
+        }
+        val needed = ArrayList<String>()
+        needed.add(android.Manifest.permission.ACCESS_FINE_LOCATION)
+        needed.add(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            needed.add(android.Manifest.permission.NEARBY_WIFI_DEVICES)
+        }
+        val permissionsGranted = needed.all {
+            androidx.core.content.ContextCompat.checkSelfPermission(this, it) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
+        val notificationsEnabled = try {
+            androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()
+        } catch (_: Exception) {
+            false
+        }
+        val batteryUnrestricted = try {
+            getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(packageName) == true
+        } catch (_: Exception) {
+            false
+        }
+        return SetupGuide.Input(
+            wifiEnabled = wifiEnabled,
+            connectedSsid = ssid,
+            locationEnabled = locationEnabled,
+            permissionsGranted = permissionsGranted,
+            notificationsEnabled = notificationsEnabled,
+            monitorEnabled = prefs.monitorEnabled,
+            batteryUnrestricted = batteryUnrestricted,
+            machineIp = prefs.ip,
+            keyConfigured = prefs.key.isNotEmpty(),
+            machineOnline = status?.online,
+        )
+    }
+
+    private fun openSetupAction(action: SetupGuide.Action) {
+        val intent = when (action) {
+            SetupGuide.Action.WIFI_SETTINGS -> Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)
+            SetupGuide.Action.LOCATION_SETTINGS -> Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            SetupGuide.Action.APP_SETTINGS -> Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:$packageName"),
+            )
+            SetupGuide.Action.NOTIFICATION_SETTINGS -> Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+            SetupGuide.Action.BATTERY_SETTINGS -> Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            else -> null
+        }
+        if (intent == null) return
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Réglage introuvable : ouvrez les paramètres Android à la main.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showSetupGuideDialog() {
+        if (setupGuideDialog?.isShowing == true) return
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        val scroll = ScrollView(this).apply { addView(box) }
+
+        fun render() {
+            box.removeAllViews()
+            val checks = SetupGuide.checks(setupGuideInput())
+            box.addView(TextView(this).apply {
+                text = SetupGuide.summary(checks)
+                setTextColor(if (checks.none { !it.ok && !it.optional }) cGreen else cAmber)
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                setPadding(0, dp(4), 0, dp(10))
+            })
+            for (c in checks) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setBackgroundResource(R.drawable.bg_card_inner)
+                    setPadding(dp(12), dp(10), dp(8), dp(10))
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(8) }
+                }
+                val iconColor = when {
+                    c.ok -> cGreen
+                    c.optional -> cAmber
+                    else -> cRed
+                }
+                row.addView(TextView(this).apply {
+                    text = when {
+                        c.ok -> "✓"
+                        c.optional -> "⚠"
+                        else -> "✕"
+                    }
+                    setTextColor(iconColor)
+                    textSize = 14f
+                    setTypeface(null, Typeface.BOLD)
+                    setPadding(0, dp(2), dp(10), 0)
+                })
+                val col = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                col.addView(TextView(this).apply {
+                    text = c.title
+                    setTextColor(cText)
+                    textSize = 13f
+                    setTypeface(null, Typeface.BOLD)
+                })
+                col.addView(TextView(this).apply {
+                    text = c.detail
+                    setTextColor(cMuted)
+                    textSize = 11f
+                    setPadding(0, dp(2), 0, 0)
+                })
+                row.addView(col)
+                if (c.action != SetupGuide.Action.NONE && c.actionLabel.isNotEmpty()) {
+                    row.addView(TextView(this).apply {
+                        text = c.actionLabel
+                        setTextColor(cAccent)
+                        textSize = 11f
+                        setTypeface(null, Typeface.BOLD)
+                        gravity = Gravity.CENTER
+                        setBackgroundResource(R.drawable.bg_chip_selected)
+                        setPadding(dp(10), dp(8), dp(10), dp(8))
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { marginStart = dp(6) }
+                        setOnClickListener {
+                            when (c.action) {
+                                SetupGuide.Action.OPEN_SETTINGS -> {
+                                    setupGuideDialog?.dismiss()
+                                    showSettingsDialog()
+                                }
+                                SetupGuide.Action.PAIRING -> {
+                                    setupGuideDialog?.dismiss()
+                                    showPairingDialog()
+                                }
+                                else -> {
+                                    openSetupAction(c.action)
+                                    refreshSetupGuide()
+                                }
+                            }
+                        }
+                    })
+                }
+                box.addView(row)
+            }
+            box.addView(TextView(this).apply {
+                text = SetupGuide.STEPS
+                setTextColor(cMuted)
+                textSize = 12f
+                setLineSpacing(dp(2).toFloat(), 1f)
+                setPadding(0, dp(10), 0, dp(4))
+            })
+        }
+        render()
+        setupGuideRefresh = { render() }
+
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("Guide d'installation et d'appairage")
+            .setView(scroll)
+            .setPositiveButton("Fermer", null)
+            .setNeutralButton("Appairer", null)
+            .setNegativeButton("Actualiser", null)
+            .create()
+        dlg.setOnShowListener {
+            dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                dlg.dismiss()
+                showPairingDialog()
+            }
+            dlg.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { render() }
+        }
+        dlg.setOnDismissListener {
+            setupGuideDialog = null
+            setupGuideRefresh = null
+        }
+        setupGuideDialog = dlg
+        dlg.show()
     }
 
     // -------------------------------------------------- guide & entretien
