@@ -71,5 +71,10 @@ class Prefs(context: Context) {
         get() = sp.getString("last_finished_fields", null)
         set(value) = sp.edit().putString("last_finished_fields", value).apply()
 
+    /** Heure (ms) du dernier lancement envoyé ; 0 si aucun lancement en attente de démarrage. */
+    var pendingStartAt: Long
+        get() = sp.getLong("pending_start_at", 0L)
+        set(value) = sp.edit().putLong("pending_start_at", value).apply()
+
     companion object
 }

@@ -49,6 +49,7 @@ class CycleMonitorService : Service() {
     private var networkEventAt = 0L
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private val pollLock = Mutex()
+    private val anomalyDetector = AnomalyDetector()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -181,6 +182,12 @@ class CycleMonitorService : Service() {
                 }
                 notifyAlert(alert)
             }
+            if (prefs.pendingStartAt > 0L && st.state in Protocol.ACTIVE_STATES) prefs.pendingStartAt = 0L
+            val anomaly = anomalyDetector.onStatus(st, now, prefs.pendingStartAt)
+            if (anomaly != null) {
+                if (anomaly.kind == AnomalyDetector.KIND_START) prefs.pendingStartAt = 0L
+                notifyAlert(anomaly)
+            }
         }.onFailure { e ->
             val st = (lastStatus ?: MachineStatus()).copy(
                 online = false,
@@ -243,21 +250,24 @@ class CycleMonitorService : Service() {
                 return
             }
         }
-        sendPayload(prefs, history, payload)
+        // Relance = lancement en attente : la surveillance vérifie que le cycle démarre bien.
+        prefs.pendingStartAt = System.currentTimeMillis()
+        if (!sendPayload(prefs, history, payload)) prefs.pendingStartAt = 0L
     }
 
-    private suspend fun sendPayload(prefs: Prefs, history: HistoryStore, payload: String) {
+    private suspend fun sendPayload(prefs: Prefs, history: HistoryStore, payload: String): Boolean {
         val res = withContext(Dispatchers.IO) {
             runCatching { MachineClient(prefs.ip, prefs.port, prefs.key).write(payload) }
         }
         if (res.isFailure) {
             notifyActionError(res.exceptionOrNull()?.message ?: "Commande refusée par la machine.")
-            return
+            return false
         }
         cancelActionError()
         delay(900L)
         // Relevé immédiat pour mettre à jour la notification permanente.
         pollOnce(prefs, history)
+        return true
     }
 
     private fun notifyActionError(message: String) {
@@ -395,7 +405,11 @@ class CycleMonitorService : Service() {
             )
         }
         val notif = builder.build()
-        val id = if (alert.kind == "offline") NOTIF_OFFLINE else NOTIF_ALERT
+        val id = when {
+            alert.kind == "offline" -> NOTIF_OFFLINE
+            AnomalyDetector.isAnomaly(alert.kind) -> NOTIF_ANOMALY
+            else -> NOTIF_ALERT
+        }
         try {
             NotificationManagerCompat.from(this).notify(id, notif)
         } catch (_: SecurityException) {
@@ -433,6 +447,7 @@ class CycleMonitorService : Service() {
         private const val NOTIF_ALERT = 1002
         private const val NOTIF_OFFLINE = 1003
         private const val NOTIF_ACTION_ERROR = 1004
+        private const val NOTIF_ANOMALY = 1005
         private const val ACTION_PAUSE = "com.candybianca.app.action.PAUSE"
         private const val ACTION_STOP = "com.candybianca.app.action.STOP"
         private const val ACTION_REPLAY = "com.candybianca.app.action.REPLAY"

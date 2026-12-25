@@ -305,6 +305,7 @@ class MainActivity : AppCompatActivity() {
                     else -> Protocol.COMMAND_MESSAGES_STOP
                 }
                 setFeedback("✓ $msg", ok = true)
+                if (action == "start") prefs.pendingStartAt = System.currentTimeMillis()
             }.onFailure { e ->
                 setFeedback("✕ ${e.message ?: "Commande refusée."}", ok = false)
             }
@@ -353,6 +354,7 @@ class MainActivity : AppCompatActivity() {
                     if (soil != null) put("soil", soil)
                     if (delayMin != null) put("delay", delayMin)
                 }.toString()
+                prefs.pendingStartAt = System.currentTimeMillis()
             }.onFailure { e ->
                 setFeedback("✕ ${e.message ?: "Commande refusée."}", ok = false)
             }

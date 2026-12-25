@@ -66,6 +66,12 @@ Python (dossier parent) et ne la modifie pas.
   **Alerte machine injoignable** : si 3 relevés en arrière-plan consécutifs échouent (environ 90 s),
   une notification « Machine injoignable » s'affiche une seule fois par coupure. Elle disparaît et le
   compteur repart à zéro dès que la machine répond de nouveau.
+  **Détection d'anomalies** (notification à haute priorité, une fois par anomalie) :
+  - **Temps restant figé** : le temps restant ne bouge plus depuis 10 min alors que le cycle tourne ;
+  - **Cycle plus long que prévu** : le cycle dure plus que la durée annoncée à son début, avec 15 min de marge ;
+  - **Le cycle n'a pas démarré** : 2 min après un lancement depuis l'application ou « Relancer le même
+    cycle », la machine n'est ni en cours, ni en pause, ni en départ différé (la notification donne son
+    état, ou le code d'erreur s'il y en a un).
 
 ## Limites
 
