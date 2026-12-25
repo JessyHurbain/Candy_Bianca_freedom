@@ -177,8 +177,11 @@ machine sont masqués.
   en un geste, sans refaire l'appairage de la machine. L'historique, le dernier lancement et le verrou
   de l'application ne sont pas partagés. Le QR code contient la clé en clair si la case est cochée.
   La photo prise pour le scan est supprimée du cache après lecture, et un QR code dont l'adresse IP
-  est vide ou absente est refusé. « Scanner un QR code » propose aussi « Choisir une image » (capture
-  d'écran du QR code). Un QR code de lien web (téléchargement de l'application) est signalé comme tel.
+  est vide ou absente est refusé. « Scanner un QR code » propose « Scanner en direct (aperçu caméra) »
+  : l'aperçu s'ouvre dans l'app, avec un cadre de visée et une torche, et la lecture du QR code est
+  automatique (sans photo ni confirmation ✓). En secours : « Prendre une photo » ou « Choisir une
+  image » (capture d'écran du QR code). Un QR code de lien web (téléchargement de l'application) est
+  signalé comme tel.
 - **Accessibilité des dialogues** : cibles tactiles d'au moins 48 dp, libellés liés aux champs,
   titres de section annoncés par TalkBack, boutons et champs décrits (QR code, clé, heures),
   étapes de l'appairage et résultats de recherche annoncés automatiquement, textes d'aide agrandis.
@@ -224,6 +227,6 @@ La signature release utilise un keystore local, ignoré par git (`keystore.prope
 ANDROID_HOME=/chemin/vers/android-sdk ./gradlew assembleRelease
 ```
 
-L'APK signée est dans `app/build/outputs/apk/release/app-release.apk`. Version 1.8.1 (versionCode 12).
+L'APK signée est dans `app/build/outputs/apk/release/app-release.apk`. Version 1.9 (versionCode 13).
 Gardez le keystore : chaque mise à jour doit être signée avec la même clé. Une APK release ne
 s'installe pas par-dessus une APK debug : désinstallez d'abord l'ancienne version.

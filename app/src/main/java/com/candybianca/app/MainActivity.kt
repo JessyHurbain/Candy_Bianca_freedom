@@ -93,6 +93,12 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) startQrImageImport(uri)
         }
+    private val qrLiveScanLauncher: ActivityResultLauncher<Intent> =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+            if (res.resultCode == RESULT_OK) {
+                res.data?.getStringExtra(QrScanActivity.EXTRA_QR_TEXT)?.let { handleScannedQrText(it) }
+            }
+        }
 
     private var selectedProgram: Program = Programs.ALL.first()
     private var selTemp: Int? = null
@@ -2468,16 +2474,54 @@ class MainActivity : AppCompatActivity() {
     private fun showQrScanChooser() {
         // Pas de setMessage avec setItems : Android masque alors la liste des choix.
         val options = arrayOf(
+            "Scanner en direct (aperçu caméra)",
             "Prendre une photo (puis valider avec ✓)",
             "Choisir une image (capture d'écran du QR code)",
         )
         AlertDialog.Builder(this)
             .setTitle("Scanner un QR code")
             .setItems(options) { _, which ->
-                if (which == 0) startQrScan() else startQrImagePick()
+                when (which) {
+                    0 -> startQrLiveScan()
+                    1 -> startQrScan()
+                    else -> startQrImagePick()
+                }
             }
             .setNegativeButton("Annuler", null)
             .show()
+    }
+
+    private fun startQrLiveScan() {
+        try {
+            qrLiveScanLauncher.launch(Intent(this, QrScanActivity::class.java))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Scan en direct indisponible : ${e.message ?: "erreur"}.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Contrôle un texte de QR code, puis affiche le résumé ou un message d'erreur clair. */
+    private fun handleScannedQrText(text: String) {
+        runCatching { parseQrPayload(text) }
+            .onSuccess { settings -> confirmQrRestore(settings) }
+            .onFailure { e -> showQrError(e) }
+    }
+
+    private fun parseQrPayload(text: String): Backup.Settings {
+        if (text.startsWith("http://", true) || text.startsWith("https://", true)) error("Lien web")
+        return QrConfig.decode(text) ?: error("Ce QR code n'est pas une configuration Candy Bianca.")
+    }
+
+    private fun showQrError(e: Throwable) {
+        val msg = when (e.message) {
+            "Aucun QR code lisible" ->
+                "Aucun QR code lisible sur l'image. Rapprochez-vous, évitez les reflets, puis réessayez."
+            "Lien web" ->
+                "Ce QR code est un lien web (par exemple pour télécharger l'application), pas une configuration Candy Bianca. Scannez-le avec l'appareil photo ou le navigateur du téléphone."
+            "Ce QR code n'est pas une configuration Candy Bianca." ->
+                "QR code refusé : configuration incomplète ou invalide (adresse IP manquante ou format inconnu)."
+            else -> "Image ou photo illisible : réessayez."
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
     }
 
     private fun startQrScan() {
@@ -2541,8 +2585,7 @@ class MainActivity : AppCompatActivity() {
                         val bmp = android.graphics.BitmapFactory.decodeFile(file.absolutePath, opts)
                             ?: error("Photo illisible")
                         val text = QrShare.decode(bmp) ?: error("Aucun QR code lisible")
-                        if (text.startsWith("http://", true) || text.startsWith("https://", true)) error("Lien web")
-                        QrConfig.decode(text) ?: error("Ce QR code n'est pas une configuration Candy Bianca.")
+                        parseQrPayload(text)
                     }
                 } finally {
                     // La photo n'est plus utile une fois le QR code lu.
@@ -2551,18 +2594,7 @@ class MainActivity : AppCompatActivity() {
             }
             if (qrPhotoFile === file) qrPhotoFile = null
             res.onSuccess { settings -> confirmQrRestore(settings) }
-                .onFailure { e ->
-                    val msg = when (e.message) {
-                        "Aucun QR code lisible" ->
-                            "Aucun QR code lisible sur l'image. Rapprochez-vous, évitez les reflets, puis réessayez."
-                        "Lien web" ->
-                            "Ce QR code est un lien web (par exemple pour télécharger l'application), pas une configuration Candy Bianca. Scannez-le avec l'appareil photo ou le navigateur du téléphone."
-                        "Ce QR code n'est pas une configuration Candy Bianca." ->
-                            "QR code refusé : configuration incomplète ou invalide (adresse IP manquante ou format inconnu)."
-                        else -> "Image illisible : réessayez."
-                    }
-                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
-                }
+                .onFailure { e -> showQrError(e) }
         }
     }
 
