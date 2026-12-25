@@ -556,8 +556,8 @@ class PairingUi(
         log("Appairage démarré — Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}")
         log("Réseau machine : « $apSsid » (${bootstrap.size} clé(s) d'amorçage possible(s))")
         log("Wi-Fi maison : « $homeSsid », mot de passe : ${if (homePassword.isEmpty()) "vide (réseau ouvert)" else "${homePassword.length} caractère(s)"}")
-        log("Nouvelle clé machine : $newKey")
-        log("Charge utile : ${Pairing.buildConfigPayload(homeSsid, if (homePassword.isEmpty()) "" else "***", newKey, mode)}")
+        log("Nouvelle clé machine : ${"*".repeat(newKey.length)}")
+        log("Charge utile : ${Pairing.buildConfigPayload(homeSsid, if (homePassword.isEmpty()) "" else "***", "***", mode)}")
 
         if (!wifiManager().isWifiEnabled) {
             return Outcome(false, "Wi-Fi désactivé : activez le Wi-Fi du téléphone puis réessayez.")
@@ -616,14 +616,15 @@ class PairingUi(
             Outcome(
                 true,
                 "✓ Appairage vérifié : la machine ${found.ip} répond avec la nouvelle clé.\n" +
-                    "Nouvelle clé enregistrée : $newKey\n$summary\nLecture http-read.json : OK (${detail.ifEmpty { "machine en ligne" }})",
+                    "Nouvelle clé enregistrée (masquée ; touchez « Afficher » dans ⚙ pour la voir).\n$summary\n" +
+                    "Lecture http-read.json : OK (${detail.ifEmpty { "machine en ligne" }})",
             )
         } else {
             log("Vérification par lecture http-read.json avec la nouvelle clé : impossible, machine non trouvée sur le réseau local.")
             Outcome(
                 true,
                 "✓ Configuration acceptée par la machine, mais appairage pas encore vérifié : machine non trouvée sur le réseau.\n" +
-                    "Nouvelle clé enregistrée : $newKey\n$summary\n\n" +
+                    "Nouvelle clé enregistrée (masquée ; touchez « Afficher » dans ⚙ pour la voir).\n$summary\n\n" +
                     "Attendez 20 s, vérifiez que le téléphone est sur le Wi-Fi de la maison, puis utilisez « Appairer ma machine au Wi-Fi » ou " +
                     "« Rechercher la machine sur le réseau » dans ⚙. Consultez « Détails du dernier appairage » pour le journal.",
             )

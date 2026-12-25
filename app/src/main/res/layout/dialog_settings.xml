@@ -62,20 +62,41 @@
             android:textColor="@color/text_muted"
             android:textSize="12sp" />
 
-        <EditText
-            android:id="@+id/etKey"
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:background="@drawable/bg_input"
-            android:hint="Optionnelle"
-            android:inputType="textVisiblePassword"
-            android:maxLength="16"
-            android:paddingHorizontal="12dp"
-            android:singleLine="true"
-            android:textColor="@color/text"
-            android:textColorHint="@color/text_dim"
-            android:textSize="15sp" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/etKey"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_input"
+                android:hint="Optionnelle (masquée)"
+                android:inputType="textPassword"
+                android:maxLength="16"
+                android:paddingHorizontal="12dp"
+                android:singleLine="true"
+                android:textColor="@color/text"
+                android:textColorHint="@color/text_dim"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/btnKeyToggle"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_button_ghost"
+                android:gravity="center"
+                android:paddingHorizontal="10dp"
+                android:text="Afficher"
+                android:textColor="@color/accent"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <TextView
             android:layout_width="wrap_content"
@@ -229,5 +250,46 @@
             android:text="Pendant la plage silencieuse et en mode Ne pas déranger, les alertes restent visibles mais sans son ni vibration. Touchez les heures pour les changer."
             android:textColor="@color/text_muted"
             android:textSize="11sp" />
+
+        <CheckBox
+            android:id="@+id/cbAppLock"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Verrouiller l'application (code ou empreinte)"
+            android:textColor="@color/text"
+            android:textSize="13sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="À l'ouverture, l'application demande le verrouillage de votre téléphone (code, schéma ou empreinte). Sans verrouillage d'écran, définissez un code d'application ci-dessous."
+            android:textColor="@color/text_muted"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/btnSetPin"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/bg_button_ghost"
+            android:gravity="center"
+            android:text="Définir / modifier le code de l'application"
+            android:textColor="@color/accent"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnGuide"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_button_ghost"
+            android:gravity="center"
+            android:text="Guide des erreurs et entretien"
+            android:textColor="@color/accent"
+            android:textSize="13sp"
+            android:textStyle="bold" />
     </LinearLayout>
 </ScrollView>

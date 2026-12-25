@@ -72,6 +72,7 @@ class CycleMonitorService : Service() {
             ACTION_PAUSE -> scope.launch { handleCommand(QuickActions.PAUSE) }
             ACTION_STOP -> scope.launch { handleCommand(QuickActions.STOP) }
             ACTION_REPLAY -> scope.launch { handleReplay() }
+            ACTION_MAINTENANCE_DONE -> markMaintenanceDone()
         }
         return START_STICKY
     }
@@ -189,6 +190,7 @@ class CycleMonitorService : Service() {
                 notifyAlert(anomaly)
             }
             trackFinished(prefs, st, now)
+            trackMaintenance(prefs, st)
         }.onFailure { e ->
             val st = (lastStatus ?: MachineStatus()).copy(
                 online = false,
@@ -315,6 +317,25 @@ class CycleMonitorService : Service() {
         }
     }
 
+    /** Rappel d'entretien dès que le compteur de cycles atteint 30 (une fois par période). */
+    private fun trackMaintenance(prefs: Prefs, st: MachineStatus) {
+        if (st.state != "finished") return
+        val cycles = prefs.cyclesSinceMaintenance
+        if (Maintenance.shouldRemind(cycles, prefs.maintenanceReminded)) {
+            prefs.maintenanceReminded = true
+            notifyAlert(Maintenance.alert(cycles))
+        }
+    }
+
+    /** Action « C'est fait » du rappel d'entretien : remet le compteur à zéro. */
+    private fun markMaintenanceDone() {
+        Maintenance.markDone(Prefs(applicationContext))
+        try {
+            NotificationManagerCompat.from(this).cancel(NOTIF_MAINTENANCE)
+        } catch (_: SecurityException) {
+        }
+    }
+
     /** La machine répond de nouveau : remet le compteur à zéro et retire l'alerte injoignable. */
     private fun resetOffline(prefs: Prefs) {
         if (prefs.offlineFailures != 0) prefs.offlineFailures = 0
@@ -424,11 +445,19 @@ class CycleMonitorService : Service() {
                 actionPendingIntent(ACTION_REPLAY, REQ_REPLAY),
             )
         }
+        if (alert.kind == Maintenance.KIND_REMINDER) {
+            builder.addAction(
+                R.drawable.ic_stat_cycle,
+                "C'est fait",
+                actionPendingIntent(ACTION_MAINTENANCE_DONE, REQ_MAINTENANCE),
+            )
+        }
         val notif = builder.build()
         val id = when {
             alert.kind == "offline" -> NOTIF_OFFLINE
             AnomalyDetector.isAnomaly(alert.kind) -> NOTIF_ANOMALY
             alert.kind == ForgottenLaundry.KIND -> NOTIF_FORGOTTEN
+            alert.kind == Maintenance.KIND_REMINDER -> NOTIF_MAINTENANCE
             else -> NOTIF_ALERT
         }
         try {
@@ -501,12 +530,15 @@ class CycleMonitorService : Service() {
         private const val NOTIF_ACTION_ERROR = 1004
         private const val NOTIF_ANOMALY = 1005
         private const val NOTIF_FORGOTTEN = 1006
+        private const val NOTIF_MAINTENANCE = 1007
         private const val ACTION_PAUSE = "com.candybianca.app.action.PAUSE"
         private const val ACTION_STOP = "com.candybianca.app.action.STOP"
         private const val ACTION_REPLAY = "com.candybianca.app.action.REPLAY"
+        private const val ACTION_MAINTENANCE_DONE = "com.candybianca.app.action.MAINTENANCE_DONE"
         private const val REQ_PAUSE = 10
         private const val REQ_STOP = 11
         private const val REQ_REPLAY = 12
+        private const val REQ_MAINTENANCE = 13
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(context, Intent(context, CycleMonitorService::class.java))

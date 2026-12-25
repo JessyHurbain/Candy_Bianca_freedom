@@ -30,6 +30,7 @@ data class CycleRecord(
 /** Historique local des cycles (stocké en JSON dans les préférences). */
 class HistoryStore(context: Context) {
     private val sp = context.getSharedPreferences("candy_history", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
     private val cycles = ArrayList<CycleRecord>()
 
     init {
@@ -123,6 +124,11 @@ class HistoryStore(context: Context) {
             if (updated != active) {
                 cycles[idx] = updated
                 save()
+                if (status.state == "finished" && active.endedAt == null) {
+                    // Un cycle terminé de plus pour le compteur d'entretien (filtre, auto-nettoyage).
+                    val prefs = Prefs(appContext)
+                    prefs.cyclesSinceMaintenance = Maintenance.nextCount(prefs.cyclesSinceMaintenance)
+                }
             }
         }
     }

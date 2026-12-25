@@ -15,10 +15,43 @@ class Prefs(context: Context) {
         get() = sp.getInt("port", 80)
         set(value) = sp.edit().putInt("port", value).apply()
 
-    /** Clé CANDY_KEY de la machine (vide par défaut : à saisir dans ⚙ si la réponse est chiffrée). */
+    /**
+     * Clé CANDY_KEY de la machine (vide par défaut : à saisir dans ⚙ si la réponse est chiffrée).
+     * Stockée chiffrée (AES-GCM, Android Keystore) ; une ancienne valeur en clair est migrée à la lecture.
+     */
     var key: String
-        get() = sp.getString("key", "") ?: ""
-        set(value) = sp.edit().putString("key", value.trim()).apply()
+        get() {
+            val enc = sp.getString("key_enc", null)
+            if (enc != null) return SecretCipher.decrypt(enc) ?: ""
+            val legacy = sp.getString("key", "") ?: ""
+            if (legacy.isNotEmpty()) {
+                val e = SecretCipher.encrypt(legacy)
+                if (e != null) sp.edit().putString("key_enc", e).remove("key").apply()
+            }
+            return legacy
+        }
+        set(value) {
+            val t = value.trim()
+            if (t.isEmpty()) {
+                sp.edit().remove("key_enc").remove("key").apply()
+            } else {
+                val e = SecretCipher.encrypt(t)
+                if (e != null) sp.edit().putString("key_enc", e).remove("key").apply()
+                else sp.edit().putString("key", t).apply()
+            }
+        }
+
+    /** Verrouillage de l'application à l'ouverture (écran de verrouillage du téléphone ou code de l'application). */
+    var appLockEnabled: Boolean
+        get() = sp.getBoolean("app_lock_enabled", false)
+        set(value) = sp.edit().putBoolean("app_lock_enabled", value).apply()
+
+    /** Code de l'application, stocké sous la forme « sel:empreinte » (jamais en clair). */
+    var appLockPinHash: String?
+        get() = sp.getString("app_lock_pin", null)
+        set(value) = sp.edit().apply {
+            if (value == null) remove("app_lock_pin") else putString("app_lock_pin", value)
+        }.apply()
 
     var remtimeUnit: String
         get() = sp.getString("remtime_unit", "seconds") ?: "seconds"
@@ -100,6 +133,16 @@ class Prefs(context: Context) {
     var forgottenReminded: Boolean
         get() = sp.getBoolean("forgotten_reminded", false)
         set(value) = sp.edit().putBoolean("forgotten_reminded", value).apply()
+
+    /** Cycles terminés depuis le dernier entretien (nettoyage du filtre, auto-nettoyage). */
+    var cyclesSinceMaintenance: Int
+        get() = sp.getInt("cycles_since_maintenance", 0)
+        set(value) = sp.edit().putInt("cycles_since_maintenance", value).apply()
+
+    /** Le rappel d'entretien a déjà été affiché pour la période en cours. */
+    var maintenanceReminded: Boolean
+        get() = sp.getBoolean("maintenance_reminded", false)
+        set(value) = sp.edit().putBoolean("maintenance_reminded", value).apply()
 
     companion object
 }

@@ -15,11 +15,26 @@ Python (dossier parent) et ne la modifie pas.
   (pas de 30 min, max 23 h 30) et bouton de lancement.
 - **Historique** : statistiques du mois, liste des cycles (Terminé / Interrompu / Erreur),
   export JSON ou CSV (partage Android), JSON brut décodé, effacement.
+- **Guide des erreurs et entretien** (bouton dans ⚙, et bannière d'erreur de l'accueil touchable) :
+  pour chaque code d'erreur E1 à E9, la cause probable et les gestes à faire ; la section entretien
+  affiche le compteur de cycles (sur 30), les étapes de nettoyage du filtre et de l'auto-nettoyage,
+  et un bouton « Entretien fait » qui remet le compteur à zéro.
 - **Réglages** (roue ⚙) : IP de la machine (vide par défaut ; à saisir ou à trouver par le scan réseau),
   port (80), clé `CANDY_KEY` (vide par défaut ; à saisir si la machine chiffre ses réponses),
   unité de `RemTime` (secondes / minutes),
   **Rechercher la machine sur le réseau**
   (scan du /24 du téléphone et de celui de la passerelle) et **Appairer ma machine au Wi-Fi**.
+- **Sécurité** :
+  - **clé masquée** dans ⚙ (champ mot de passe, bouton « Afficher / Masquer » pour la voir) ;
+  - **stockage chiffré** : la clé machine est chiffrée en AES-GCM avec Android Keystore (la clé de
+    chiffrement reste dans le magasin sécurisé du téléphone). Une ancienne clé en clair est migrée
+    automatiquement à la première lecture ; si le chiffrement échoue, l'application reste fonctionnelle ;
+  - **journal d'appairage** : la nouvelle clé machine et le mot de passe Wi-Fi sont masqués ;
+  - **verrou de l'application** : case « Verrouiller l'application » dans ⚙. À l'ouverture et à chaque
+    retour dans l'application, elle demande le déverrouillage : écran de verrouillage du téléphone
+    (code, schéma, mot de passe ou empreinte) s'il existe, sinon un code d'application de 4 à 6 chiffres.
+    Le code est stocké haché (PBKDF2-SHA256 avec sel), jamais en clair. « Définir / modifier le code de
+    l'application » permet d'en choisir un à tout moment. Annuler le déverrouillage ferme l'application.
 - **Assistant d'appairage Wi-Fi** en 5 étapes (même protocole que `app/provisioning.py` de la version web) :
   1. **Préparer la machine** : mode appairage (voyant Wi-Fi clignotant), téléphone près de la machine.
   2. **Réseau de la machine** : recherche des réseaux Wi-Fi ; les réseaux `WIFIWASHMACHINE-xxxx` sont
@@ -44,7 +59,7 @@ Python (dossier parent) et ne la modifie pas.
   8. **Journal** : chaque étape (réseau, passerelle, essais de configuration, réponses HTTP, recherche)
      est notée avec l'heure. Touchez « Détails du journal d'appairage » (ou « Détails du dernier
      appairage » dans ⚙) pour le lire, puis « Copier » pour le mettre dans le presse-papiers. Le mot de
-     passe Wi-Fi est masqué dans le journal.
+     passe Wi-Fi et la clé machine sont masqués dans le journal.
   Autorisations demandées : accès Wi-Fi / état réseau (et modification de l'état réseau, sans dialogue),
   et localisation (Android ≤ 12) ou appareils à proximité (Android 13+), plus les notifications (Android 13+).
 - **Notification de fin de cycle** : un service visible en arrière-plan (`CycleMonitorService`) interroge la
@@ -73,6 +88,11 @@ Python (dossier parent) et ne la modifie pas.
   **Rappel « linge oublié »** : 20 min après la fin d'un cycle, si la machine est toujours sur
   « Terminé », une notification « Linge oublié » le rappelle (une seule fois par cycle ; elle reste
   silencieuse pendant la plage silencieuse ou le mode Ne pas déranger).
+  **Rappel d'entretien** : chaque cycle terminé augmente un compteur. Au 30e cycle, une notification
+  « Entretien de la machine » rappelle de nettoyer le filtre de la pompe et de lancer un auto-nettoyage
+  du tambour, avec un bouton « C'est fait » qui remet le compteur à zéro. L'auto-nettoyage n'est pas
+  lançable à distance par l'interface Simply-Fi (sélecteur et code inconnus) : le guide explique comment
+  le lancer sur le sélecteur de la machine.
   **Détection d'anomalies** (notification à haute priorité, une fois par anomalie) :
   - **Temps restant figé** : le temps restant ne bouge plus depuis 10 min alors que le cycle tourne ;
   - **Cycle plus long que prévu** : le cycle dure plus que la durée annoncée à son début, avec 15 min de marge ;

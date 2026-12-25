@@ -1,6 +1,8 @@
 package com.candybianca.app
 
 import android.Manifest
+import android.app.Activity
+import android.app.KeyguardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
@@ -20,6 +22,8 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
@@ -49,6 +53,20 @@ class MainActivity : AppCompatActivity() {
     private var cycleTotalSeconds: Int? = null
     private var currentTab = 0
     private lateinit var pairingUi: PairingUi
+
+    // Verrou de l'application : déverrouillé pour la session en cours, reverrouillé au départ.
+    private var locked = false
+    private var unlocking = false
+    private var lockPending = false
+    private val unlockLauncher: ActivityResultLauncher<Intent> =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            unlocking = false
+            if (result.resultCode == Activity.RESULT_OK) {
+                locked = false
+            } else {
+                finish()
+            }
+        }
 
     private var selectedProgram: Program = Programs.ALL.first()
     private var selTemp: Int? = null
@@ -139,6 +157,130 @@ class MainActivity : AppCompatActivity() {
         prefs.lastPollAt = System.currentTimeMillis()
         updateMonitor()
         startPolling()
+        locked = prefs.appLockEnabled
+        if (locked) showUnlock()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && !unlocking && prefs.appLockEnabled) {
+            lockPending = true
+            locked = true
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (unlocking) return
+        if (lockPending) {
+            lockPending = false
+            if (prefs.appLockEnabled && locked) showUnlock()
+        }
+    }
+
+    // ------------------------------------------------------------- verrou
+
+    private fun deviceIsSecure(): Boolean {
+        val km = getSystemService(KeyguardManager::class.java)
+        return km != null && km.isDeviceSecure
+    }
+
+    /** Demande le déverrouillage : écran de verrouillage du téléphone, sinon code de l'application. */
+    private fun showUnlock() {
+        if (!locked || unlocking) return
+        val km = getSystemService(KeyguardManager::class.java)
+        val intent = if (km != null && km.isDeviceSecure) {
+            km.createConfirmDeviceCredentialIntent(
+                "Candy Bianca est verrouillée",
+                "Déverrouillez pour piloter la machine",
+            )
+        } else null
+        if (intent != null) {
+            unlocking = true
+            unlockLauncher.launch(intent)
+            return
+        }
+        if (prefs.appLockPinHash != null) {
+            showPinUnlockDialog()
+        } else {
+            // Ni verrou d'écran ni code d'application : impossible de verrouiller.
+            prefs.appLockEnabled = false
+            locked = false
+        }
+    }
+
+    private fun showPinUnlockDialog() {
+        val input = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            hint = "Code (4 à 6 chiffres)"
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Candy Bianca est verrouillée")
+            .setMessage("Saisissez votre code pour ouvrir l'application.")
+            .setView(input)
+            .setPositiveButton("Déverrouiller", null)
+            .setNegativeButton("Quitter") { _, _ -> finish() }
+            .setCancelable(false)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (AppLock.verifyPin(input.text.toString(), prefs.appLockPinHash)) {
+                    locked = false
+                    dialog.dismiss()
+                } else {
+                    input.setText("")
+                    Toast.makeText(this, "Code incorrect.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    /** Définit ou change le code de l'application (4 à 6 chiffres, stocké haché). */
+    private fun showPinSetupDialog(onDone: () -> Unit = {}) {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        val input1 = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            hint = "Code (4 à 6 chiffres)"
+        }
+        val input2 = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            hint = "Confirmer le code"
+        }
+        container.addView(input1)
+        container.addView(input2)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Code de l'application")
+            .setMessage("Choisissez un code de 4 à 6 chiffres. Il servira à ouvrir l'application.")
+            .setView(container)
+            .setPositiveButton("Enregistrer", null)
+            .setNegativeButton("Annuler", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val p1 = input1.text.toString()
+                val p2 = input2.text.toString()
+                when {
+                    !AppLock.isValidPin(p1) ->
+                        Toast.makeText(this, "Le code doit contenir 4 à 6 chiffres.", Toast.LENGTH_LONG).show()
+                    p1 != p2 -> {
+                        input2.setText("")
+                        Toast.makeText(this, "Les deux codes ne sont pas identiques.", Toast.LENGTH_LONG).show()
+                    }
+                    else -> {
+                        prefs.appLockPinHash = AppLock.encodePin(p1)
+                        dialog.dismiss()
+                        Toast.makeText(this, "Code enregistré.", Toast.LENGTH_SHORT).show()
+                        onDone()
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun bindViews() {
@@ -201,6 +343,10 @@ class MainActivity : AppCompatActivity() {
         btnStart.setOnClickListener { if (btnStart.isEnabled) sendCommand("start") }
         btnPause.setOnClickListener { if (btnPause.isEnabled) sendCommand("pause") }
         btnStop.setOnClickListener { if (btnStop.isEnabled) sendCommand("stop") }
+        findViewById<TextView>(R.id.tvErrorBanner).setOnClickListener {
+            val code = status?.errorCode
+            if (code != null) showErrorHelpDialog(code) else showErrorGuideDialog()
+        }
         btnLaunchProgram.setOnClickListener { launchSelectedProgram() }
 
         btnDelayMinus.setOnClickListener {
@@ -420,7 +566,7 @@ class MainActivity : AppCompatActivity() {
         // Bannière d'erreur machine
         if (s != null && online && s.errorCode != null) {
             tvErrorBanner.visibility = View.VISIBLE
-            tvErrorBanner.text = "Erreur machine : ${s.errorCode}${if (s.errorLabel != null) " — ${s.errorLabel}" else ""}"
+            tvErrorBanner.text = "Erreur machine : ${s.errorCode}${if (s.errorLabel != null) " — ${s.errorLabel}" else ""}\nTouchez pour voir la cause probable et les gestes à faire."
         } else {
             tvErrorBanner.visibility = View.GONE
         }
@@ -1106,16 +1252,32 @@ class MainActivity : AppCompatActivity() {
         val tvScanResult = view.findViewById<TextView>(R.id.tvScanResult)
         val btnPairing = view.findViewById<TextView>(R.id.btnPairing)
         val btnPairDetails = view.findViewById<TextView>(R.id.btnPairDetails)
+        val btnGuide = view.findViewById<TextView>(R.id.btnGuide)
+        val btnKeyToggle = view.findViewById<TextView>(R.id.btnKeyToggle)
         val cbMonitor = view.findViewById<CheckBox>(R.id.cbMonitor)
         val cbQuiet = view.findViewById<CheckBox>(R.id.cbQuietHours)
         val tvQuietStart = view.findViewById<TextView>(R.id.tvQuietStart)
         val tvQuietEnd = view.findViewById<TextView>(R.id.tvQuietEnd)
+        val cbAppLock = view.findViewById<CheckBox>(R.id.cbAppLock)
+        val btnSetPin = view.findViewById<TextView>(R.id.btnSetPin)
+        var keyVisible = false
+        btnKeyToggle.setOnClickListener {
+            keyVisible = !keyVisible
+            etKey.inputType = if (keyVisible) {
+                android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            } else {
+                android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+            etKey.setSelection(etKey.text.length)
+            btnKeyToggle.text = if (keyVisible) "Masquer" else "Afficher"
+        }
         etIp.setText(prefs.ip)
         etPort.setText(prefs.port.toString())
         etKey.setText(prefs.key)
         if (prefs.remtimeUnit == "minutes") rgUnit.check(R.id.rbMinutes) else rgUnit.check(R.id.rbSeconds)
         cbMonitor.isChecked = prefs.monitorEnabled
         cbQuiet.isChecked = prefs.quietEnabled
+        cbAppLock.isChecked = prefs.appLockEnabled
         var quietStart = prefs.quietStartMinutes
         var quietEnd = prefs.quietEndMinutes
         tvQuietStart.text = QuietHours.format(quietStart)
@@ -1163,11 +1325,28 @@ class MainActivity : AppCompatActivity() {
                 prefs.quietEnabled = cbQuiet.isChecked
                 prefs.quietStartMinutes = quietStart
                 prefs.quietEndMinutes = quietEnd
+                val wantLock = cbAppLock.isChecked
+                if (!wantLock) {
+                    prefs.appLockEnabled = false
+                } else if (prefs.appLockEnabled) {
+                    // Déjà activé : rien à changer.
+                } else if (deviceIsSecure() || prefs.appLockPinHash != null) {
+                    prefs.appLockEnabled = true
+                }
+                // Activé sans verrou d'écran ni code : demander un code d'application.
+                val needPin = wantLock && !prefs.appLockEnabled
+                locked = false
                 updateMonitor()
                 status = null
                 cycleTotalSeconds = null
                 tvSubtitle.text = "Connexion…"
                 dialog.dismiss()
+                if (needPin) {
+                    showPinSetupDialog {
+                        prefs.appLockEnabled = true
+                        locked = false
+                    }
+                }
                 lifecycleScope.launch { refreshNow() }
             }
             btnScanLan.setOnClickListener {
@@ -1201,8 +1380,58 @@ class MainActivity : AppCompatActivity() {
                 showPairingDialog()
             }
             btnPairDetails.setOnClickListener { pairingUi.showDetails() }
+            btnGuide.setOnClickListener { showErrorGuideDialog() }
+            btnSetPin.setOnClickListener { showPinSetupDialog() }
         }
         dialog.show()
+    }
+
+    // -------------------------------------------------- guide & entretien
+
+    /** Fiche d'un code d'erreur : cause probable et gestes à faire. */
+    private fun showErrorHelpDialog(code: String?) {
+        val help = ErrorGuide.help(code)
+        val message = if (help != null) {
+            ErrorGuide.format(help)
+        } else {
+            "Code d'erreur ${code ?: "inconnu"} : pas de fiche détaillée.\n\n" +
+                "Arrêtez la machine, vérifiez l'arrivée d'eau, la vidange et la porte, puis consultez la notice. " +
+                "Touchez « Tout le guide » pour la liste complète des codes."
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (help != null) "Erreur E${help.code} — ${help.title}" else "Guide des erreurs")
+            .setMessage(message)
+            .setPositiveButton("Fermer", null)
+            .setNeutralButton("Tout le guide") { _, _ -> showErrorGuideDialog() }
+            .show()
+    }
+
+    /** Guide complet des codes d'erreur et section entretien (filtre, auto-nettoyage). */
+    private fun showErrorGuideDialog() {
+        val sb = StringBuilder()
+        sb.append("CODES D'ERREUR\n\n")
+        for (h in ErrorGuide.ALL) sb.append(ErrorGuide.format(h)).append("\n\n")
+        sb.append("ENTRETIEN\n\n")
+        sb.append(Maintenance.summary(prefs.cyclesSinceMaintenance)).append("\n\n")
+        sb.append(Maintenance.GUIDE)
+        val tv = TextView(this).apply {
+            text = sb.toString()
+            textSize = 12f
+            setTextColor(cText)
+            setLineSpacing(dp(2).toFloat(), 1f)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setTextIsSelectable(true)
+        }
+        val scroll = ScrollView(this).apply { addView(tv) }
+        AlertDialog.Builder(this)
+            .setTitle("Guide des erreurs et entretien")
+            .setView(scroll)
+            .setPositiveButton("Fermer", null)
+            .setNeutralButton("Entretien fait") { _, _ ->
+                Maintenance.markDone(prefs)
+                Toast.makeText(this, "Entretien marqué comme fait : compteur remis à zéro.", Toast.LENGTH_LONG).show()
+            }
+            .show()
     }
 
     // ---------------------------------------------------- appairage Wi-Fi
