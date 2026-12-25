@@ -100,6 +100,14 @@ Python (dossier parent) et ne la modifie pas.
     cycle », la machine n'est ni en cours, ni en pause, ni en départ différé (la notification donne son
     état, ou le code d'erreur s'il y en a un).
 
+- **Sauvegarde et restauration** (boutons dans ⚙) : « Sauvegarder réglages et historique » enregistre un
+  fichier JSON (au choix, par défaut `candy-bianca-sauvegarde-AAAA-MM-JJ.json`) avec les réglages
+  (IP, port, unité, surveillance, plage silencieuse, compteur d'entretien, dernier lancement, dernier
+  cycle terminé) et l'historique des cycles. La clé machine n'est incluse que si la case « Inclure la
+  clé machine » est cochée (le fichier la contient alors en clair). Le verrou de l'application et son
+  code ne sont jamais sauvegardés. « Restaurer une sauvegarde » lit le fichier, affiche un résumé, puis
+  remplace les réglages et l'historique actuels (sans toucher au verrou). Un cycle encore en cours dans
+  la sauvegarde est importé comme interrompu. Sans clé dans le fichier, la clé actuelle est conservée.
 - **Widget de l'écran d'accueil** : ajouter « Candy Bianca » depuis l'écran d'accueil. Il affiche le même
   état que la notification permanente (titre, détail, temps restant, point de couleur) et propose
   **Pause**, **Arrêter** et **Relancer** (si un cycle terminé est mémorisé et qu'aucun cycle ne tourne).

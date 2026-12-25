@@ -148,6 +148,16 @@ class HistoryStore(context: Context) {
         }
     }
 
+    /** Remplace tout l'historique (restauration d'une sauvegarde). */
+    fun replaceAll(newCycles: List<CycleRecord>) {
+        synchronized(LOCK) {
+            load()
+            cycles.clear()
+            cycles.addAll(newCycles)
+            save()
+        }
+    }
+
     companion object {
         /** Verrou commun à toutes les instances (activité et service). */
         private val LOCK = Any()

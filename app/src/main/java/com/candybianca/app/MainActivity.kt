@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.Editable
@@ -66,6 +67,17 @@ class MainActivity : AppCompatActivity() {
             } else {
                 finish()
             }
+        }
+
+    // Sauvegarde / restauration : sélecteurs de fichiers Android et option « inclure la clé ».
+    private var backupIncludeKey = false
+    private val backupSaveLauncher: ActivityResultLauncher<String> =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+            if (uri != null) writeBackup(uri)
+        }
+    private val backupOpenLauncher: ActivityResultLauncher<Array<String>> =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) readBackup(uri)
         }
 
     private var selectedProgram: Program = Programs.ALL.first()
@@ -1262,6 +1274,8 @@ class MainActivity : AppCompatActivity() {
         val tvQuietEnd = view.findViewById<TextView>(R.id.tvQuietEnd)
         val cbAppLock = view.findViewById<CheckBox>(R.id.cbAppLock)
         val btnSetPin = view.findViewById<TextView>(R.id.btnSetPin)
+        val btnBackupExport = view.findViewById<TextView>(R.id.btnBackupExport)
+        val btnBackupImport = view.findViewById<TextView>(R.id.btnBackupImport)
         var keyVisible = false
         btnKeyToggle.setOnClickListener {
             keyVisible = !keyVisible
@@ -1350,6 +1364,14 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 lifecycleScope.launch { refreshNow() }
+            }
+            btnBackupExport.setOnClickListener {
+                dialog.dismiss()
+                startBackupExport()
+            }
+            btnBackupImport.setOnClickListener {
+                dialog.dismiss()
+                startBackupImport()
             }
             btnScanLan.setOnClickListener {
                 tvScanResult.visibility = View.VISIBLE
@@ -1545,6 +1567,136 @@ class MainActivity : AppCompatActivity() {
             sb.append(c.errorCode?.let { "$it ${c.errorLabel ?: ""}".trim() } ?: "").append('\n')
         }
         return sb.toString()
+    }
+
+    // -------------------------------------------------- sauvegarde / restauration
+
+    private fun currentBackupSettings(includeKey: Boolean) = Backup.Settings(
+        ip = prefs.ip,
+        port = prefs.port,
+        key = if (includeKey) prefs.key.takeIf { it.isNotEmpty() } else null,
+        remtimeUnit = prefs.remtimeUnit,
+        monitorEnabled = prefs.monitorEnabled,
+        quietEnabled = prefs.quietEnabled,
+        quietStartMinutes = prefs.quietStartMinutes,
+        quietEndMinutes = prefs.quietEndMinutes,
+        cyclesSinceMaintenance = prefs.cyclesSinceMaintenance,
+        lastLaunch = prefs.lastLaunch,
+        lastFinishedFields = prefs.lastFinishedFields,
+    )
+
+    private fun startBackupExport() {
+        val cb = CheckBox(this).apply {
+            text = "Inclure la clé machine (le fichier contiendra la clé en clair)"
+            textSize = 13f
+            setTextColor(cText)
+        }
+        val note = TextView(this).apply {
+            text = "La sauvegarde contient les réglages (IP, port, unité, surveillance, plage silencieuse, compteur d'entretien) et l'historique des cycles. Le verrou de l'application et son code ne sont pas sauvegardés."
+            textSize = 12f
+            setTextColor(cMuted)
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(note)
+            addView(cb)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Sauvegarder réglages et historique")
+            .setView(box)
+            .setPositiveButton("Choisir le fichier") { _, _ ->
+                backupIncludeKey = cb.isChecked
+                val day = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
+                backupSaveLauncher.launch("${Backup.FILE_PREFIX}-$day.json")
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    private fun writeBackup(uri: Uri) {
+        lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val cycles = history.all()
+                    val json = Backup.encode(currentBackupSettings(backupIncludeKey), cycles)
+                    val out = contentResolver.openOutputStream(uri, "wt") ?: error("Fichier inaccessible")
+                    out.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                    cycles.size
+                }
+            }
+            res.onSuccess { n ->
+                Toast.makeText(this@MainActivity, "Sauvegarde enregistrée ($n cycle(s)).", Toast.LENGTH_LONG).show()
+            }.onFailure { e ->
+                Toast.makeText(this@MainActivity, "Sauvegarde impossible : ${e.message ?: "erreur d'écriture"}.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun startBackupImport() {
+        backupOpenLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+    }
+
+    private fun readBackup(uri: Uri) {
+        lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        ?: error("Fichier inaccessible")
+                    Backup.decode(text)
+                }
+            }
+            res.onSuccess { data -> confirmRestore(data) }
+                .onFailure { e ->
+                    val msg = (e as? BackupException)?.message
+                        ?: "Fichier illisible : ce n'est pas une sauvegarde Candy Bianca."
+                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                }
+        }
+    }
+
+    private fun confirmRestore(data: Backup.Data) {
+        val s = data.settings
+        val lines = ArrayList<String>()
+        lines.add(if (s.ip.isEmpty()) "IP : non réglée" else "IP : ${s.ip}${if (s.port != 80) ":${s.port}" else ""}")
+        lines.add("Clé machine : ${if (s.key != null) "incluse" else "non incluse (la clé actuelle est gardée)"}")
+        lines.add("Surveillance : ${if (s.monitorEnabled) "activée" else "désactivée"}")
+        lines.add(
+            "Plage silencieuse : " +
+                if (s.quietEnabled) "${QuietHours.format(s.quietStartMinutes)}–${QuietHours.format(s.quietEndMinutes)}" else "désactivée"
+        )
+        lines.add("Historique : ${data.cycles.size} cycle(s) (remplace les ${history.all().size} cycle(s) actuel(s))")
+        val message = lines.joinToString("\n") +
+            "\n\nLes réglages actuels seront remplacés. Le verrou de l'application n'est pas modifié."
+        AlertDialog.Builder(this)
+            .setTitle("Restaurer la sauvegarde")
+            .setMessage(message)
+            .setPositiveButton("Restaurer") { _, _ -> applyRestore(data) }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    private fun applyRestore(data: Backup.Data) {
+        val s = data.settings
+        prefs.ip = s.ip
+        prefs.port = s.port
+        if (s.key != null) prefs.key = s.key
+        prefs.remtimeUnit = s.remtimeUnit
+        prefs.monitorEnabled = s.monitorEnabled
+        prefs.quietEnabled = s.quietEnabled
+        prefs.quietStartMinutes = s.quietStartMinutes
+        prefs.quietEndMinutes = s.quietEndMinutes
+        prefs.cyclesSinceMaintenance = s.cyclesSinceMaintenance
+        prefs.lastLaunch = s.lastLaunch
+        prefs.lastFinishedFields = s.lastFinishedFields
+        history.replaceAll(data.cycles)
+        status = null
+        cycleTotalSeconds = null
+        tvSubtitle.text = "Connexion…"
+        updateMonitor()
+        renderAll()
+        lifecycleScope.launch { refreshNow() }
+        Toast.makeText(this, "Sauvegarde restaurée : ${data.cycles.size} cycle(s).", Toast.LENGTH_LONG).show()
     }
 
     private fun confirmClearHistory() {
