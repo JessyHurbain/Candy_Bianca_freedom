@@ -1151,7 +1151,17 @@ class MainActivity : AppCompatActivity() {
                 val key = etKey.text.toString().trim()
                 lifecycleScope.launch {
                     val res = withContext(Dispatchers.IO) {
-                        runCatching { LanScanner.findMachine(key, 80, 600) }.getOrDefault(emptyList())
+                        val gwPrefix = try {
+                            val cm = getSystemService(android.net.ConnectivityManager::class.java)
+                            val lp = cm.activeNetwork?.let { cm.getLinkProperties(it) }
+                            val gw = lp?.routes?.firstOrNull { it.isDefaultRoute }?.gateway as? java.net.Inet4Address
+                            PairingAssistant.prefixOf(gw?.hostAddress)
+                        } catch (_: Exception) {
+                            null
+                        }
+                        runCatching {
+                            LanScanner.findMachine(key, 80, 600, extraPrefixes = listOfNotNull(gwPrefix))
+                        }.getOrDefault(emptyList())
                     }
                     if (res.isEmpty()) {
                         tvScanResult.text = "Aucune machine Simply-Fi trouvée. Vérifiez que le téléphone est sur le Wi-Fi maison et que la clé est correcte."

@@ -12,119 +12,337 @@
         android:paddingBottom="4dp">
 
         <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="1. Mettez la machine en mode appairage (voyant Wi-Fi clignotant) : un réseau WIFIWASHMACHINE-xxxx apparaît.\n2. Choisissez ce réseau, puis votre Wi-Fi maison (2,4 GHz) et son mot de passe.\n3. Touchez « Appairer » et acceptez la fenêtre Android qui propose le réseau de la machine."
-            android:textColor="@color/text_muted"
-            android:textSize="12sp" />
-
-        <TextView
+            android:id="@+id/tvWizardStep"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="Réseau de la machine (mode appairage)"
-            android:textColor="@color/text_muted"
-            android:textSize="12sp" />
-
-        <EditText
-            android:id="@+id/etApSsid"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginTop="4dp"
-            android:background="@drawable/bg_input"
-            android:hint="WIFIWASHMACHINE-xxxx"
-            android:inputType="textVisiblePassword"
-            android:paddingHorizontal="12dp"
-            android:singleLine="true"
-            android:textColor="@color/text"
-            android:textColorHint="@color/text_dim"
-            android:textSize="15sp" />
-
-        <TextView
-            android:id="@+id/btnScanWifi"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/bg_button_ghost"
-            android:gravity="center"
-            android:text="Rechercher les réseaux Wi-Fi"
+            android:text="Étape 1 sur 5"
             android:textColor="@color/accent"
-            android:textSize="13sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
+        <TextView
+            android:id="@+id/tvWizardTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="Préparer la machine"
+            android:textColor="@color/text"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <!-- Étape 1 : préparation -->
         <LinearLayout
-            android:id="@+id/wifiList"
+            android:id="@+id/stepPrepare"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:orientation="vertical" />
+            android:orientation="vertical">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="Mon Wi-Fi maison (2,4 GHz)"
-            android:textColor="@color/text_muted"
-            android:textSize="12sp" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:lineSpacingExtra="3dp"
+                android:text="1. Branchez la machine et allumez-la.\n2. Activez le mode appairage : le voyant Wi-Fi clignote et un réseau WIFIWASHMACHINE-xxxx apparaît. Selon le modèle : appui long (3 s) sur le bouton Wi-Fi, ou « Réinitialiser le Wi-Fi » dans l'application Simply-Fi.\n3. Restez près de la machine, Wi-Fi du téléphone activé.\n4. Préparez le nom et le mot de passe de votre Wi-Fi maison (2,4 GHz)."
+                android:textColor="@color/text_muted"
+                android:textSize="13sp" />
 
-        <EditText
-            android:id="@+id/etHomeSsid"
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:lineSpacingExtra="2dp"
+                android:text="L'assistant vous guide en 5 étapes : réseau de la machine, Wi-Fi maison (avec alerte 5 GHz), contrôle du réseau et de la passerelle, puis nouvelle clé."
+                android:textColor="@color/text_muted"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Étape 2 : réseau de la machine -->
+        <LinearLayout
+            android:id="@+id/stepAp"
             android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginTop="4dp"
-            android:background="@drawable/bg_input"
-            android:hint="Nom de votre Wi-Fi"
-            android:inputType="textVisiblePassword"
-            android:paddingHorizontal="12dp"
-            android:singleLine="true"
-            android:textColor="@color/text"
-            android:textColorHint="@color/text_dim"
-            android:textSize="15sp" />
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
 
-        <TextView
-            android:layout_width="wrap_content"
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Réseau de la machine (mode appairage)"
+                android:textColor="@color/text_muted"
+                android:textSize="12sp" />
+
+            <EditText
+                android:id="@+id/etApSsid"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_input"
+                android:hint="WIFIWASHMACHINE-xxxx"
+                android:inputType="textVisiblePassword"
+                android:paddingHorizontal="12dp"
+                android:singleLine="true"
+                android:textColor="@color/text"
+                android:textColorHint="@color/text_dim"
+                android:textSize="15sp" />
+        </LinearLayout>
+
+        <!-- Étape 3 : Wi-Fi maison -->
+        <LinearLayout
+            android:id="@+id/stepHome"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Mon Wi-Fi maison (2,4 GHz obligatoire)"
+                android:textColor="@color/text_muted"
+                android:textSize="12sp" />
+
+            <EditText
+                android:id="@+id/etHomeSsid"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_input"
+                android:hint="Nom de votre Wi-Fi"
+                android:inputType="textVisiblePassword"
+                android:paddingHorizontal="12dp"
+                android:singleLine="true"
+                android:textColor="@color/text"
+                android:textColorHint="@color/text_dim"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/btnUseCurrentWifi"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_button_ghost"
+                android:gravity="center"
+                android:text="Utiliser le Wi-Fi actuel du téléphone"
+                android:textColor="@color/accent"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvBandWarning"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:lineSpacingExtra="2dp"
+                android:textColor="@color/amber"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Mot de passe du Wi-Fi"
+                android:textColor="@color/text_muted"
+                android:textSize="12sp" />
+
+            <EditText
+                android:id="@+id/etHomePassword"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_input"
+                android:hint="Vide si réseau ouvert"
+                android:inputType="textPassword"
+                android:paddingHorizontal="12dp"
+                android:singleLine="true"
+                android:textColor="@color/text"
+                android:textColorHint="@color/text_dim"
+                android:textSize="15sp" />
+        </LinearLayout>
+
+        <!-- Étape 4 : réseau local et passerelle -->
+        <LinearLayout
+            android:id="@+id/stepGateway"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvGatewayInfo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:lineSpacingExtra="3dp"
+                android:textColor="@color/text"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/btnScanGateway"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_button_ghost"
+                android:gravity="center"
+                android:text="Scanner le réseau et la passerelle"
+                android:textColor="@color/accent"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvGatewayResult"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:lineSpacingExtra="2dp"
+                android:textColor="@color/text_muted"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:lineSpacingExtra="2dp"
+                android:text="Ce scan teste les adresses du réseau du téléphone et celles de la passerelle (la box). Il retrouve une machine déjà appairée. Pendant l'appairage, la machine n'est pas encore sur votre Wi-Fi : aucun résultat est normal."
+                android:textColor="@color/text_muted"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Étape 5 : nouvelle clé -->
+        <LinearLayout
+            android:id="@+id/stepKey"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvKeyInfo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:lineSpacingExtra="3dp"
+                android:textColor="@color/text"
+                android:textSize="13sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Nouvelle clé machine (16 caractères)"
+                android:textColor="@color/text_muted"
+                android:textSize="12sp" />
+
+            <EditText
+                android:id="@+id/etEncryptKey"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_input"
+                android:fontFamily="monospace"
+                android:inputType="textVisiblePassword"
+                android:maxLength="16"
+                android:paddingHorizontal="12dp"
+                android:singleLine="true"
+                android:textColor="@color/text"
+                android:textColorHint="@color/text_dim"
+                android:textSize="15sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:lineSpacingExtra="2dp"
+                android:text="Touchez « Appairer » : le téléphone se connecte au réseau de la machine, envoie votre Wi-Fi et la nouvelle clé, puis cherche la machine sur votre réseau. Acceptez la fenêtre Android qui propose le réseau de la machine."
+                android:textColor="@color/text_muted"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Réseaux Wi-Fi (étapes 2 et 3) -->
+        <LinearLayout
+            android:id="@+id/scanArea"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/btnScanWifi"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_button_ghost"
+                android:gravity="center"
+                android:text="Rechercher les réseaux Wi-Fi"
+                android:textColor="@color/accent"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvScanStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:lineSpacingExtra="2dp"
+                android:textColor="@color/text_muted"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/wifiList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="vertical" />
+        </LinearLayout>
+
+        <!-- Aide quand le réseau machine n'apparaît pas -->
+        <LinearLayout
+            android:id="@+id/apHelpBox"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:text="Mot de passe du Wi-Fi"
-            android:textColor="@color/text_muted"
-            android:textSize="12sp" />
+            android:background="@drawable/bg_card_inner"
+            android:orientation="vertical"
+            android:padding="12dp"
+            android:visibility="gone">
 
-        <EditText
-            android:id="@+id/etHomePassword"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginTop="4dp"
-            android:background="@drawable/bg_input"
-            android:hint="Vide si réseau ouvert"
-            android:inputType="textPassword"
-            android:paddingHorizontal="12dp"
-            android:singleLine="true"
-            android:textColor="@color/text"
-            android:textColorHint="@color/text_dim"
-            android:textSize="15sp" />
+            <TextView
+                android:id="@+id/tvApHelp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:lineSpacingExtra="2dp"
+                android:textColor="@color/text"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/btnApRetry"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_button_ghost"
+                android:gravity="center"
+                android:text="Réessayer la recherche"
+                android:textColor="@color/accent"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="Nouvelle clé machine (16 caractères, CANDY_KEY après appairage)"
-            android:textColor="@color/text_muted"
-            android:textSize="12sp" />
-
-        <EditText
-            android:id="@+id/etEncryptKey"
+            android:id="@+id/btnWizardBack"
             android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginTop="4dp"
-            android:background="@drawable/bg_input"
-            android:fontFamily="monospace"
-            android:inputType="textVisiblePassword"
-            android:maxLength="16"
-            android:paddingHorizontal="12dp"
-            android:singleLine="true"
-            android:textColor="@color/text"
-            android:textColorHint="@color/text_dim"
-            android:textSize="15sp" />
+            android:layout_height="40dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_button_ghost"
+            android:gravity="center"
+            android:text="← Précédent"
+            android:textColor="@color/text_muted"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/tvPairFeedback"

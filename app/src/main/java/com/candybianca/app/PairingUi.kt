@@ -16,7 +16,8 @@ import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.view.Gravity
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -43,8 +44,9 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * Appairage Wi-Fi de la machine : dialogue (réseaux, mot de passe, nouvelle clé), scan Wi-Fi,
- * connexion au réseau WIFIWASHMACHINE-xxxx, envoi de la configuration et recherche de la machine.
+ * Assistant d'appairage Wi-Fi en 5 étapes : préparation de la machine, réseau WIFIWASHMACHINE-xxxx,
+ * Wi-Fi maison 2,4 GHz (alerte 5 GHz), scan du réseau local et de la passerelle, nouvelle clé.
+ * L'appairage lui-même (connexion au réseau machine, envoi de la configuration, recherche) est inchangé.
  */
 class PairingUi(
     private val activity: AppCompatActivity,
@@ -60,6 +62,7 @@ class PairingUi(
 
     private data class Outcome(val ok: Boolean, val message: String)
     private class AcquiredNetwork(val network: Network, val release: () -> Unit)
+    private data class ScanData(val networks24: List<ScanResult>, val ssids24: Set<String>, val ssids5: Set<String>)
 
     private fun log(message: String) {
         logLines.append(clockFormat.format(Date())).append("  ").append(message).append('\n')
@@ -113,35 +116,265 @@ class PairingUi(
         return true
     }
 
-    // ------------------------------------------------------------- dialogue
+    // ------------------------------------------------------------- assistant
 
     private fun openDialog() {
         val view = activity.layoutInflater.inflate(R.layout.dialog_pairing, null)
+        val tvStep = view.findViewById<TextView>(R.id.tvWizardStep)
+        val tvTitle = view.findViewById<TextView>(R.id.tvWizardTitle)
+        val stepPrepare = view.findViewById<View>(R.id.stepPrepare)
+        val stepAp = view.findViewById<View>(R.id.stepAp)
+        val stepHome = view.findViewById<View>(R.id.stepHome)
+        val stepGateway = view.findViewById<View>(R.id.stepGateway)
+        val stepKey = view.findViewById<View>(R.id.stepKey)
+        val scanArea = view.findViewById<View>(R.id.scanArea)
+        val btnScan = view.findViewById<TextView>(R.id.btnScanWifi)
+        val tvScanStatus = view.findViewById<TextView>(R.id.tvScanStatus)
+        val wifiList = view.findViewById<LinearLayout>(R.id.wifiList)
         val etAp = view.findViewById<EditText>(R.id.etApSsid)
+        val apHelpBox = view.findViewById<View>(R.id.apHelpBox)
+        val tvApHelp = view.findViewById<TextView>(R.id.tvApHelp)
+        val btnApRetry = view.findViewById<TextView>(R.id.btnApRetry)
         val etHome = view.findViewById<EditText>(R.id.etHomeSsid)
         val etPwd = view.findViewById<EditText>(R.id.etHomePassword)
+        val btnUseCurrent = view.findViewById<TextView>(R.id.btnUseCurrentWifi)
+        val tvBand = view.findViewById<TextView>(R.id.tvBandWarning)
+        val tvGatewayInfo = view.findViewById<TextView>(R.id.tvGatewayInfo)
+        val btnScanGateway = view.findViewById<TextView>(R.id.btnScanGateway)
+        val tvGatewayResult = view.findViewById<TextView>(R.id.tvGatewayResult)
         val etKey = view.findViewById<EditText>(R.id.etEncryptKey)
-        val btnScan = view.findViewById<TextView>(R.id.btnScanWifi)
-        val wifiList = view.findViewById<LinearLayout>(R.id.wifiList)
+        val tvKeyInfo = view.findViewById<TextView>(R.id.tvKeyInfo)
+        val btnBack = view.findViewById<TextView>(R.id.btnWizardBack)
         val tvFeedback = view.findViewById<TextView>(R.id.tvPairFeedback)
         val btnDetails = view.findViewById<TextView>(R.id.btnPairDetails)
-        etKey.setText(Pairing.generateDeviceKey())
 
-        btnDetails.setOnClickListener { showDetails() }
+        etKey.setText(Pairing.generateDeviceKey())
+        tvApHelp.text = PairingAssistant.missingApHelp()
+
+        var step = 1
+        var pairingDone = false
+        var scanning = false
+        var scanDone = false
+        var scan24: Set<String> = emptySet()
+        var scan5: Set<String> = emptySet()
 
         val dialog = AlertDialog.Builder(activity)
-            .setTitle("Appairer ma machine au Wi-Fi")
+            .setTitle("Assistant d'appairage Wi-Fi")
             .setView(view)
-            .setPositiveButton("Appairer", null)
+            .setPositiveButton("Suivant", null)
             .setNegativeButton("Fermer", null)
             .create()
 
-        btnScan.setOnClickListener { scanNetworks(wifiList, btnScan, etAp, etHome) }
+        fun feedback(message: String, ok: Boolean) {
+            tvFeedback.visibility = View.VISIBLE
+            tvFeedback.setTextColor(color(if (ok) R.color.accent else R.color.red))
+            tvFeedback.text = message
+        }
+
+        fun clearFeedback() {
+            tvFeedback.visibility = View.GONE
+        }
+
+        fun updateBandWarning() {
+            val advice = PairingAssistant.bandAdvice(
+                etHome.text.toString(),
+                scan24,
+                scan5,
+                connectedWifiInfo().first,
+                connectedWifiInfo().second,
+            )
+            if (advice == null) {
+                tvBand.visibility = View.GONE
+                return
+            }
+            tvBand.visibility = View.VISIBLE
+            tvBand.text = advice.message
+            tvBand.setTextColor(
+                color(
+                    when (advice.level) {
+                        PairingAssistant.BandLevel.ONLY_5 -> R.color.red
+                        PairingAssistant.BandLevel.OK_24, PairingAssistant.BandLevel.DUAL_BAND -> R.color.green
+                        PairingAssistant.BandLevel.NOT_SEEN_24 -> R.color.amber
+                    }
+                )
+            )
+        }
+
+        fun updateApHelp() {
+            val found = scan24.any { Pairing.isMachineAp(it) } || Pairing.isMachineAp(etAp.text.toString())
+            apHelpBox.visibility = if (step == 2 && scanDone && !found) View.VISIBLE else View.GONE
+        }
+
+        fun runWifiScan() {
+            if (scanning) return
+            if (!wifiManager().isWifiEnabled) {
+                tvScanStatus.visibility = View.VISIBLE
+                tvScanStatus.text = "Wi-Fi désactivé : activez le Wi-Fi du téléphone puis réessayez."
+                wifiList.removeAllViews()
+                return
+            }
+            scanning = true
+            btnScan.isEnabled = false
+            btnScan.alpha = 0.5f
+            tvScanStatus.visibility = View.VISIBLE
+            tvScanStatus.text = "Recherche des réseaux Wi-Fi…"
+            wifiList.removeAllViews()
+            activity.lifecycleScope.launch {
+                val data = try {
+                    scanWifiNetworks()
+                } catch (_: Exception) {
+                    ScanData(emptyList(), emptySet(), emptySet())
+                }
+                scanning = false
+                scanDone = true
+                scan24 = data.ssids24
+                scan5 = data.ssids5
+                btnScan.isEnabled = true
+                btnScan.alpha = 1f
+                wifiList.removeAllViews()
+                tvScanStatus.text = if (data.networks24.isEmpty()) {
+                    "Aucun réseau 2,4 GHz visible. Activez la localisation et le Wi-Fi du téléphone, puis réessayez — ou saisissez les noms à la main."
+                } else {
+                    "Réseaux 2,4 GHz trouvés : ${data.networks24.size}. Touchez le réseau de la machine (WIFIWASHMACHINE-xxxx), puis votre Wi-Fi maison."
+                }
+                for (r in data.networks24) {
+                    wifiList.addView(wifiRow(r, etAp, etHome) {
+                        updateBandWarning()
+                        updateApHelp()
+                    })
+                }
+                updateApHelp()
+                updateBandWarning()
+            }
+        }
+
+        fun refreshGatewayInfo() {
+            val info = activeNetworkInfo()
+            val ssid = connectedWifiInfo().first
+            tvGatewayInfo.text = listOf(
+                "Wi-Fi du téléphone : ${ssid?.let { "« $it »" } ?: "non connecté ou nom illisible"}",
+                "IP du téléphone : ${info.first ?: "inconnue"}",
+                "Passerelle (box) : ${info.second ?: "inconnue"}",
+            ).joinToString("\n")
+        }
+
+        fun updateKeyInfo() {
+            val ap = etAp.text.toString().trim()
+            val home = etHome.text.toString().trim()
+            val lines = ArrayList<String>()
+            lines.add("Réseau machine : $ap")
+            lines.add("Wi-Fi maison : $home")
+            val advice = PairingAssistant.bandAdvice(home, scan24, scan5, connectedWifiInfo().first, connectedWifiInfo().second)
+            if (advice != null && advice.isWarning) lines.add("⚠ " + advice.message)
+            tvKeyInfo.text = lines.joinToString("\n")
+        }
+
+        fun renderStep() {
+            tvStep.text = "Étape $step sur 5"
+            tvTitle.text = when (step) {
+                1 -> "Préparer la machine"
+                2 -> "Réseau de la machine"
+                3 -> "Votre Wi-Fi maison (2,4 GHz)"
+                4 -> "Réseau local et passerelle"
+                else -> "Appairer la machine"
+            }
+            stepPrepare.visibility = if (step == 1) View.VISIBLE else View.GONE
+            stepAp.visibility = if (step == 2) View.VISIBLE else View.GONE
+            stepHome.visibility = if (step == 3) View.VISIBLE else View.GONE
+            stepGateway.visibility = if (step == 4) View.VISIBLE else View.GONE
+            stepKey.visibility = if (step == 5) View.VISIBLE else View.GONE
+            scanArea.visibility = if (step == 2 || step == 3) View.VISIBLE else View.GONE
+            btnBack.visibility = if (step > 1) View.VISIBLE else View.GONE
+            apHelpBox.visibility = View.GONE
+            clearFeedback()
+            if (!pairingDone) dialog.getButton(AlertDialog.BUTTON_POSITIVE).text = if (step == 5) "Appairer" else "Suivant"
+            when (step) {
+                2 -> {
+                    updateApHelp()
+                    if (!scanDone) runWifiScan() else updateBandWarning()
+                }
+                3 -> {
+                    updateApHelp()
+                    updateBandWarning()
+                }
+                4 -> refreshGatewayInfo()
+                5 -> updateKeyInfo()
+            }
+        }
 
         dialog.setOnShowListener {
-            val pairButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-            pairButton.setOnClickListener {
+            val positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+
+            btnDetails.setOnClickListener { showDetails() }
+            btnScan.setOnClickListener { runWifiScan() }
+            btnApRetry.setOnClickListener { runWifiScan() }
+
+            btnBack.setOnClickListener {
                 if (running) return@setOnClickListener
+                if (step > 1) {
+                    step--
+                    renderStep()
+                }
+            }
+
+            etAp.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    updateApHelp()
+                }
+            })
+            etHome.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    updateBandWarning()
+                }
+            })
+
+            btnUseCurrent.setOnClickListener {
+                val ssid = connectedWifiInfo().first
+                if (ssid == null) {
+                    feedback("Impossible de lire le Wi-Fi actuel du téléphone. Autorisez la localisation et les appareils à proximité, puis réessayez.", false)
+                } else {
+                    etHome.setText(ssid)
+                    updateBandWarning()
+                    feedback("Wi-Fi actuel repris : « $ssid ». Saisissez son mot de passe (vide s'il est ouvert).", true)
+                }
+            }
+
+            btnScanGateway.setOnClickListener {
+                if (running) return@setOnClickListener
+                val gateway = activeNetworkInfo().second
+                val prefix = PairingAssistant.prefixOf(gateway)
+                val key = prefs.key.ifEmpty { etKey.text.toString().trim() }
+                tvGatewayResult.visibility = View.VISIBLE
+                tvGatewayResult.setTextColor(color(R.color.text_muted))
+                tvGatewayResult.text = "Recherche sur le réseau local" + (if (gateway != null) " et la passerelle $gateway" else "") + "…"
+                btnScanGateway.isEnabled = false
+                activity.lifecycleScope.launch {
+                    val res = withContext(Dispatchers.IO) {
+                        runCatching {
+                            LanScanner.findMachine(key, 80, 700, extraPrefixes = listOfNotNull(prefix))
+                        }.getOrDefault(emptyList())
+                    }
+                    btnScanGateway.isEnabled = true
+                    if (res.isEmpty()) {
+                        tvGatewayResult.setTextColor(color(R.color.amber))
+                        tvGatewayResult.text = "Aucune machine Simply-Fi trouvée" +
+                            (if (gateway != null) " (passerelle $gateway et réseau $prefix.x testés)" else "") +
+                            ". C'est normal si la machine est en mode appairage : elle n'est pas encore sur votre Wi-Fi."
+                    } else {
+                        val f = res.first()
+                        tvGatewayResult.setTextColor(color(R.color.green))
+                        tvGatewayResult.text = "Machine trouvée à ${f.ip} (${f.status.programLabel ?: f.status.stateLabel}). " +
+                            "Si elle est déjà appairée, vous pouvez fermer cet assistant et l'utiliser."
+                    }
+                    log("Scan réseau local${if (gateway != null) " et passerelle $gateway" else ""} : ${res.size} machine(s) trouvée(s).")
+                }
+            }
+
+            fun startPairing() {
                 val ap = etAp.text.toString().trim()
                 val home = etHome.text.toString().trim()
                 val password = etPwd.text.toString()
@@ -149,17 +382,22 @@ class PairingUi(
 
                 val error = validate(ap, home, newKey)
                 if (error != null) {
-                    showFeedback(tvFeedback, error, ok = false)
-                    return@setOnClickListener
+                    feedback(error, false)
+                    return
+                }
+                val advice = PairingAssistant.bandAdvice(home, scan24, scan5, connectedWifiInfo().first, connectedWifiInfo().second)
+                if (advice != null && advice.isWarning) {
+                    feedback(advice.message, false)
                 }
                 running = true
-                pairButton.isEnabled = false
-                showFeedback(tvFeedback, "Connexion au réseau « $ap »… Acceptez la fenêtre Android si elle s'affiche.", ok = true)
+                positive.isEnabled = false
+                btnBack.isEnabled = false
+                feedback("Connexion au réseau « $ap »… Acceptez la fenêtre Android si elle s'affiche.", true)
 
                 activity.lifecycleScope.launch {
                     val outcome = try {
                         pair(ap, home, password, newKey) { msg ->
-                            activity.runOnUiThread { if (dialog.isShowing) showFeedback(tvFeedback, msg, ok = true) }
+                            activity.runOnUiThread { if (dialog.isShowing) feedback(msg, true) }
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -171,93 +409,116 @@ class PairingUi(
                     log("Résultat : ${outcome.message}")
                     prefs.pairingLog = logLines.toString()
                     if (dialog.isShowing) {
-                        pairButton.isEnabled = true
-                        showFeedback(tvFeedback, outcome.message, ok = outcome.ok)
+                        pairingDone = true
+                        positive.isEnabled = true
+                        positive.text = "Fermer"
+                        btnBack.isEnabled = true
+                        feedback(outcome.message, outcome.ok)
                     } else {
                         toast(outcome.message)
                     }
                     onFinished()
                 }
             }
+
+            positive.setOnClickListener {
+                if (running) return@setOnClickListener
+                if (pairingDone) {
+                    dialog.dismiss()
+                    return@setOnClickListener
+                }
+                when (step) {
+                    1 -> {
+                        step = 2
+                        renderStep()
+                    }
+                    2 -> {
+                        val ap = etAp.text.toString().trim()
+                        when {
+                            ap.isEmpty() -> {
+                                feedback("Indiquez le réseau de la machine (WIFIWASHMACHINE-xxxx). Touchez « Rechercher les réseaux Wi-Fi » si besoin.", false)
+                                updateApHelp()
+                            }
+                            !Pairing.isMachineAp(ap) -> {
+                                feedback("Le réseau de la machine commence par WIFIWASHMACHINE- (ex. WIFIWASHMACHINE-abcd).", false)
+                            }
+                            else -> {
+                                step = 3
+                                renderStep()
+                            }
+                        }
+                    }
+                    3 -> {
+                        val home = etHome.text.toString().trim()
+                        if (home.isEmpty()) {
+                            feedback("Indiquez le nom de votre Wi-Fi maison (2,4 GHz).", false)
+                        } else {
+                            updateBandWarning()
+                            step = 4
+                            renderStep()
+                        }
+                    }
+                    4 -> {
+                        step = 5
+                        renderStep()
+                    }
+                    else -> startPairing()
+                }
+            }
+            renderStep()
         }
         dialog.show()
     }
 
     private fun validate(ap: String, home: String, key: String): String? = when {
         ap.isEmpty() -> "Indiquez le réseau de la machine (WIFIWASHMACHINE-xxxx)."
+        !Pairing.isMachineAp(ap) -> "Le réseau de la machine commence par WIFIWASHMACHINE-."
         home.isEmpty() -> "Indiquez le nom de votre Wi-Fi maison (2,4 GHz)."
         key.length != 16 -> "La nouvelle clé machine doit contenir exactement 16 caractères."
         else -> null
     }
 
-    private fun showFeedback(tv: TextView, message: String, ok: Boolean) {
-        tv.visibility = View.VISIBLE
-        tv.setTextColor(color(if (ok) R.color.accent else R.color.red))
-        tv.text = message
-    }
-
     // --------------------------------------------------------- scan Wi-Fi
 
     @Suppress("DEPRECATION")
-    private fun scanNetworks(wifiList: LinearLayout, btnScan: TextView, etAp: EditText, etHome: EditText) {
+    private suspend fun scanWifiNetworks(): ScanData {
         val wifi = wifiManager()
-        if (!wifi.isWifiEnabled) {
-            toast("Wi-Fi désactivé : activez le Wi-Fi du téléphone.")
-            return
-        }
-        btnScan.isEnabled = false
-        btnScan.alpha = 0.5f
-        wifiList.removeAllViews()
-        wifiList.addView(hintRow("Recherche des réseaux Wi-Fi…"))
         try {
             wifi.startScan()
         } catch (_: Exception) {
             // Le scan peut être limité par Android : on lira quand même les derniers résultats connus.
         }
-        activity.lifecycleScope.launch {
-            delay(2500L)
-            val results: List<ScanResult> = try {
-                wifi.scanResults ?: emptyList()
+        delay(2500L)
+        val results: List<ScanResult> = try {
+            wifi.scanResults ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val by24 = LinkedHashMap<String, ScanResult>()
+        val ssids5 = HashSet<String>()
+        for (r in results) {
+            val ssid = try {
+                r.SSID ?: ""
             } catch (_: Exception) {
-                emptyList()
+                ""
             }
-            val bySsid = LinkedHashMap<String, ScanResult>()
-            for (r in results) {
-                val ssid = try {
-                    r.SSID ?: ""
-                } catch (_: Exception) {
-                    ""
+            if (ssid.isBlank()) continue
+            when {
+                r.frequency in 2400..2500 -> {
+                    val prev = by24[ssid]
+                    if (prev == null || r.level > prev.level) by24[ssid] = r
                 }
-                if (ssid.isBlank()) continue
-                if (r.frequency > 0 && r.frequency !in 2400..2500) continue
-                val prev = bySsid[ssid]
-                if (prev == null || r.level > prev.level) bySsid[ssid] = r
-            }
-            val sorted = bySsid.values.sortedWith(
-                compareBy({ if (Pairing.isMachineAp(it.SSID)) 0 else 1 }, { -it.level })
-            )
-            wifiList.removeAllViews()
-            btnScan.isEnabled = true
-            btnScan.alpha = 1f
-            if (sorted.isEmpty()) {
-                wifiList.addView(hintRow("Aucun réseau 2,4 GHz visible. Vérifiez que la localisation est activée sur le téléphone, ou saisissez les noms à la main."))
-                return@launch
-            }
-            for (r in sorted) {
-                wifiList.addView(wifiRow(r, etAp, etHome))
+                r.frequency in 4900..5900 -> ssids5.add(ssid)
             }
         }
-    }
-
-    private fun hintRow(text: String): TextView = TextView(activity).apply {
-        this.text = text
-        setTextColor(color(R.color.text_muted))
-        textSize = 12f
-        setPadding(0, dp(6), 0, dp(6))
+        val sorted = by24.values.sortedWith(
+            compareBy({ if (Pairing.isMachineAp(it.SSID)) 0 else 1 }, { -it.level })
+        )
+        return ScanData(sorted, by24.keys.toSet(), ssids5)
     }
 
     @Suppress("DEPRECATION")
-    private fun wifiRow(r: ScanResult, etAp: EditText, etHome: EditText): TextView {
+    private fun wifiRow(r: ScanResult, etAp: EditText, etHome: EditText, onChanged: () -> Unit): TextView {
         val ssid = r.SSID
         val isAp = Pairing.isMachineAp(ssid)
         val signal = WifiManager.calculateSignalLevel(r.level, 100)
@@ -271,7 +532,10 @@ class PairingUi(
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(6) }
-            setOnClickListener { if (isAp) etAp.setText(ssid) else etHome.setText(ssid) }
+            setOnClickListener {
+                if (isAp) etAp.setText(ssid) else etHome.setText(ssid)
+                onChanged()
+            }
         }
     }
 
@@ -372,10 +636,20 @@ class PairingUi(
             val prefixes = withContext(Dispatchers.IO) {
                 runCatching { LanScanner.localSubnetPrefixes() }.getOrDefault(emptyList())
             }
-            log("Recherche ${attempt + 1}/3 sur le réseau local après ${wait / 1000} s — sous-réseaux : ${if (prefixes.isEmpty()) "aucun" else prefixes.joinToString(", ")}")
+            val gateway = withContext(Dispatchers.IO) {
+                runCatching { activeNetworkInfo().second }.getOrNull()
+            }
+            val gatewayPrefix = PairingAssistant.prefixOf(gateway)
+            log(
+                "Recherche ${attempt + 1}/3 sur le réseau local après ${wait / 1000} s — sous-réseaux : " +
+                    "${if (prefixes.isEmpty()) "aucun" else prefixes.joinToString(", ")}" +
+                    " ; passerelle : ${gateway ?: "inconnue"}"
+            )
             val started = System.currentTimeMillis()
             val res = withContext(Dispatchers.IO) {
-                runCatching { LanScanner.findMachine(key, 80, 700) }.getOrDefault(emptyList())
+                runCatching {
+                    LanScanner.findMachine(key, 80, 700, extraPrefixes = listOfNotNull(gatewayPrefix))
+                }.getOrDefault(emptyList())
             }
             val elapsed = System.currentTimeMillis() - started
             if (res.isEmpty()) {
@@ -561,6 +835,48 @@ class PairingUi(
     }
 
     // ------------------------------------------------------------- outils
+
+    /** SSID et fréquence (MHz) du Wi-Fi actuellement utilisé par le téléphone. */
+    @Suppress("DEPRECATION")
+    private fun connectedWifiInfo(): Pair<String?, Int> {
+        return try {
+            val ci = wifiManager().connectionInfo
+            val ssid = ci?.ssid?.trim('"')?.takeIf { it.isNotBlank() && !it.contains("unknown", ignoreCase = true) }
+            ssid to (ci?.frequency ?: 0)
+        } catch (_: Exception) {
+            null to 0
+        }
+    }
+
+    /** Adresse IPv4 et passerelle du réseau actif du téléphone, si connus. */
+    private fun activeNetworkInfo(): Pair<String?, String?> {
+        return try {
+            val cm = connectivity()
+            val network = cm.activeNetwork ?: return null to null
+            val lp = cm.getLinkProperties(network) ?: return null to null
+            var ip: String? = null
+            for (la in lp.linkAddresses) {
+                val a = la.address
+                if (a is Inet4Address && !a.isLoopbackAddress) {
+                    ip = a.hostAddress
+                    break
+                }
+            }
+            var gateway: String? = null
+            for (route in lp.routes) {
+                if (route.isDefaultRoute) {
+                    val gw = (route.gateway as? Inet4Address)?.hostAddress
+                    if (gw != null) {
+                        gateway = gw
+                        break
+                    }
+                }
+            }
+            ip to gateway
+        } catch (_: Exception) {
+            null to null
+        }
+    }
 
     private fun wifiPermission(): String = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.NEARBY_WIFI_DEVICES

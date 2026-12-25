@@ -19,22 +19,29 @@ Python (dossier parent) et ne la modifie pas.
   port (80), clé `CANDY_KEY` (vide par défaut ; à saisir si la machine chiffre ses réponses),
   unité de `RemTime` (secondes / minutes),
   **Rechercher la machine sur le réseau**
-  (scan du /24 du téléphone) et **Appairer ma machine au Wi-Fi**.
-- **Appairage Wi-Fi** (même protocole que `app/provisioning.py` de la version web) :
-  1. Mettre la machine en mode appairage (voyant Wi-Fi clignotant, réseau ouvert `WIFIWASHMACHINE-xxxx`).
-  2. Dans ⚙ → « Appairer ma machine au Wi-Fi », toucher « Rechercher les réseaux Wi-Fi » pour lister
-     les réseaux 2,4 GHz visibles (réseau machine repéré et mis en avant), ou saisir les noms à la main.
-     Choisir le réseau machine, le Wi-Fi maison, le mot de passe ; une nouvelle clé machine (16 lettres a-n)
-     est pré-remplie et modifiable.
-  3. Toucher « Appairer » puis accepter la fenêtre Android qui propose le réseau de la machine
-     (Android 10+ : `WifiNetworkSpecifier` ; Android 8-9 : ancienne API Wi-Fi).
-  4. L'application envoie `NTW_MODE=3&SSID=…&PASSWORD=…&ENCRYPT_KEY=…` à `http-config.json` (chiffré avec
+  (scan du /24 du téléphone et de celui de la passerelle) et **Appairer ma machine au Wi-Fi**.
+- **Assistant d'appairage Wi-Fi** en 5 étapes (même protocole que `app/provisioning.py` de la version web) :
+  1. **Préparer la machine** : mode appairage (voyant Wi-Fi clignotant), téléphone près de la machine.
+  2. **Réseau de la machine** : recherche des réseaux Wi-Fi ; les réseaux `WIFIWASHMACHINE-xxxx` sont
+     mis en avant. Si aucun n'apparaît, une aide s'affiche (mode appairage, redémarrage, distance,
+     localisation, autres machines) avec un bouton « Réessayer la recherche ». Saisie à la main possible.
+  3. **Wi-Fi maison (2,4 GHz)** : liste des réseaux 2,4 GHz, bouton « Utiliser le Wi-Fi actuel du
+     téléphone », mot de passe. **Alerte 5 GHz** : si le réseau choisi est un 5 GHz (vu par le scan ou
+     Wi-Fi actuel du téléphone), un message rouge prévient que la machine n'accepte que le 2,4 GHz.
+  4. **Réseau local et passerelle** : affiche le Wi-Fi, l'IP du téléphone et la passerelle (la box),
+     puis « Scanner le réseau et la passerelle » cherche une machine déjà appairée sur le /24 du
+     téléphone et sur celui de la passerelle.
+  5. **Appairer** : récapitulatif (réseau machine, Wi-Fi maison, alerte 5 GHz éventuelle) et nouvelle clé
+     machine (16 lettres a-n, pré-remplie et modifiable). « Appairer » lance la connexion au réseau
+     machine ; accepter la fenêtre Android qui le propose (Android 10+ : `WifiNetworkSpecifier` ;
+     Android 8-9 : ancienne API Wi-Fi).
+  6. L'application envoie `NTW_MODE=3&SSID=…&PASSWORD=…&ENCRYPT_KEY=…` à `http-config.json` (chiffré avec
      les clés d'amorçage déduites du SSID machine, puis en clair si besoin), enregistre la nouvelle clé,
      libère le réseau machine (le téléphone revient sur le Wi-Fi de la maison), puis cherche la machine
-     sur le réseau local pour régler son IP automatiquement.
-  5. Vérification : l'application lit `http-read.json` avec la nouvelle clé. Si la machine répond, elle
+     sur le réseau local (préfixe du téléphone et de la passerelle) pour régler son IP automatiquement.
+  7. Vérification : l'application lit `http-read.json` avec la nouvelle clé. Si la machine répond, elle
      règle l'IP et affiche le programme et l'état lus. Sinon, l'appairage est marqué « pas encore vérifié ».
-  6. **Journal** : chaque étape (réseau, passerelle, essais de configuration, réponses HTTP, recherche)
+  8. **Journal** : chaque étape (réseau, passerelle, essais de configuration, réponses HTTP, recherche)
      est notée avec l'heure. Touchez « Détails du journal d'appairage » (ou « Détails du dernier
      appairage » dans ⚙) pour le lire, puis « Copier » pour le mettre dans le presse-papiers. Le mot de
      passe Wi-Fi est masqué dans le journal.
@@ -55,8 +62,8 @@ Python (dossier parent) et ne la modifie pas.
 - Le téléphone doit être sur le même Wi-Fi (2,4 GHz) que la machine, avec l'isolation des clients
   désactivée sur la box, et pouvoir joindre l'IP de la machine.
 - Pendant l'appairage, la fenêtre Android « se connecter à WIFIWASHMACHINE-xxxx » doit être acceptée ;
-  si le téléphone refuse ou si le réseau machine n'apparaît pas, vérifier que le mode appairage est actif
-  et que le Wi-Fi est activé.
+  si le téléphone refuse ou si le réseau machine n'apparaît pas, suivre l'aide affichée à l'étape 2
+  (mode appairage actif, machine rallumée, téléphone près de la machine, Wi-Fi et localisation activés).
 - Après l'appairage, la machine peut mettre 20 à 30 s à rejoindre le Wi-Fi maison ; si elle n'est pas
   trouvée tout de suite, utiliser « Rechercher la machine sur le réseau » dans ⚙.
 - Même protocole que la version web : le départ différé (`DelVl`), le niveau de salissure autre

@@ -48,10 +48,24 @@ object LanScanner {
         }
     }
 
-    /** Scanne le réseau /24 du téléphone à la recherche d'une Candy Simply-Fi. */
-    fun findMachine(key: String, port: Int = 80, timeoutMs: Int = 700, threads: Int = 24): List<Found> {
+    private val PREFIX = Regex("^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$")
+
+    /**
+     * Scanne les réseaux /24 du téléphone et les préfixes supplémentaires (ex. celui de la passerelle)
+     * à la recherche d'une Candy Simply-Fi.
+     */
+    fun findMachine(
+        key: String,
+        port: Int = 80,
+        timeoutMs: Int = 700,
+        threads: Int = 24,
+        extraPrefixes: List<String> = emptyList(),
+    ): List<Found> {
+        val prefixes = LinkedHashSet<String>()
+        for (p in extraPrefixes) if (PREFIX.matches(p)) prefixes.add(p)
+        prefixes.addAll(localSubnetPrefixes())
         val hosts = ArrayList<String>()
-        for (prefix in localSubnetPrefixes()) {
+        for (prefix in prefixes) {
             for (i in 1..254) hosts.add("$prefix.$i")
         }
         if (hosts.isEmpty()) return emptyList()
