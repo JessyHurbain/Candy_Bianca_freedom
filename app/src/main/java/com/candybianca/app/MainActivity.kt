@@ -395,6 +395,8 @@ class MainActivity : AppCompatActivity() {
             prefs.lastRawJson = r.rawJson
             history.update(status!!, now)
             prefs.monitorLastState = status!!.state
+            // Garde le widget à jour quand l'application est ouverte.
+            CandyWidget.update(this, status!!, prefs.offlineFailures)
         }.onFailure { e ->
             status = (status ?: MachineStatus()).copy(
                 online = false,
@@ -1456,9 +1458,11 @@ class MainActivity : AppCompatActivity() {
     private fun updateMonitor() {
         if (!prefs.monitorEnabled) {
             CycleMonitorService.stop(this)
+            CandyWidget.refresh(this)
             return
         }
         CycleMonitorService.start(this)
+        CandyWidget.refresh(this)
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
             !prefs.notifAsked

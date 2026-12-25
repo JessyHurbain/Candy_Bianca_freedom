@@ -144,5 +144,27 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("maintenance_reminded", false)
         set(value) = sp.edit().putBoolean("maintenance_reminded", value).apply()
 
+    /** Dernier état affiché par le widget d'écran d'accueil (même relevé que la notification permanente). */
+    var widgetState: String?
+        get() = sp.getString("widget_state", null)
+        set(value) = sp.edit().putString("widget_state", value).apply()
+
+    var widgetOnline: Boolean
+        get() = sp.getBoolean("widget_online", false)
+        set(value) = sp.edit().putBoolean("widget_online", value).apply()
+
+    var widgetTitle: String
+        get() = sp.getString("widget_title", "Surveillance active") ?: "Surveillance active"
+        set(value) = sp.edit().putString("widget_title", value).apply()
+
+    var widgetText: String
+        get() = sp.getString("widget_text", "En attente d'un cycle") ?: "En attente d'un cycle"
+        set(value) = sp.edit().putString("widget_text", value).apply()
+
+    /** Temps restant en secondes pour le widget ; -1 ou moins si aucun. */
+    var widgetRemainingSeconds: Int
+        get() = sp.getInt("widget_remaining", -1)
+        set(value) = sp.edit().putInt("widget_remaining", value).apply()
+
     companion object
 }

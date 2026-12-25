@@ -350,27 +350,8 @@ class CycleMonitorService : Service() {
 
     // -------------------------------------------------------- notifications
 
-    private fun ongoingText(st: MachineStatus, failures: Int = 0, retryIn: String = "30 s"): Pair<String, String> {
-        if (!st.online) return "Machine injoignable" to
-            (if (failures > 0) "$failures relevé(s) sans réponse · nouvel essai dans $retryIn" else "Nouvel essai dans $retryIn")
-        return when (st.state) {
-            "running" -> "Lavage en cours" to listOfNotNull(
-                st.programLabel,
-                st.phaseLabel?.takeIf { it != "Aucune" },
-                st.remainingSeconds?.let { "reste ${formatHmMin(it)}" },
-            ).joinToString(" · ").ifEmpty { "Cycle en cours" }
-            "paused" -> "Cycle en pause" to (st.programLabel ?: "Lavage en pause")
-            "delayed", "delay_selection" -> "Départ différé" to listOfNotNull(
-                st.programLabel,
-                st.remainingSeconds?.let { "reste ${formatHmMin(it)}" },
-            ).joinToString(" · ").ifEmpty { "En attente du départ" }
-            "finished" -> "Cycle terminé" to "Vous pouvez retirer le linge"
-            "error" -> (if (st.errorCode != null) "Erreur machine ${st.errorCode}" else "Erreur machine") to
-                (st.errorLabel ?: st.programLabel ?: "Consultez la machine")
-            "ready", "off" -> "Surveillance active" to "En attente d'un cycle · relevé toutes les $retryIn"
-            else -> "Surveillance active" to (st.stateLabel.ifEmpty { "En attente d'un cycle" })
-        }
-    }
+    private fun ongoingText(st: MachineStatus, failures: Int = 0, retryIn: String = "30 s"): Pair<String, String> =
+        OngoingStatus.text(st, failures, retryIn)
 
     private fun notifyOngoing(st: MachineStatus, failures: Int = 0) {
         val retry = MonitorSchedule.label(MonitorSchedule.intervalMs(st.online, st.state, failures))
@@ -380,6 +361,8 @@ class CycleMonitorService : Service() {
             NotificationManagerCompat.from(this).notify(NOTIF_ONGOING, buildOngoing(title, text, commands))
         } catch (_: SecurityException) {
         }
+        // Le widget de l'écran d'accueil affiche le même relevé que la notification permanente.
+        CandyWidget.update(this, st, failures)
     }
 
     private fun buildOngoing(title: String, text: String, commands: List<String> = emptyList()): Notification {
@@ -531,10 +514,10 @@ class CycleMonitorService : Service() {
         private const val NOTIF_ANOMALY = 1005
         private const val NOTIF_FORGOTTEN = 1006
         private const val NOTIF_MAINTENANCE = 1007
-        private const val ACTION_PAUSE = "com.candybianca.app.action.PAUSE"
-        private const val ACTION_STOP = "com.candybianca.app.action.STOP"
-        private const val ACTION_REPLAY = "com.candybianca.app.action.REPLAY"
-        private const val ACTION_MAINTENANCE_DONE = "com.candybianca.app.action.MAINTENANCE_DONE"
+        const val ACTION_PAUSE = "com.candybianca.app.action.PAUSE"
+        const val ACTION_STOP = "com.candybianca.app.action.STOP"
+        const val ACTION_REPLAY = "com.candybianca.app.action.REPLAY"
+        const val ACTION_MAINTENANCE_DONE = "com.candybianca.app.action.MAINTENANCE_DONE"
         private const val REQ_PAUSE = 10
         private const val REQ_STOP = 11
         private const val REQ_REPLAY = 12

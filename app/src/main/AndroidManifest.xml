@@ -45,6 +45,18 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Surveillance locale de la Candy Bianca pour signaler la fin d'un cycle de lavage." />
         </service>
+
+        <receiver
+            android:name=".CandyWidgetProvider"
+            android:exported="true"
+            android:label="Candy Bianca">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/candy_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

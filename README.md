@@ -100,6 +100,12 @@ Python (dossier parent) et ne la modifie pas.
     cycle », la machine n'est ni en cours, ni en pause, ni en départ différé (la notification donne son
     état, ou le code d'erreur s'il y en a un).
 
+- **Widget de l'écran d'accueil** : ajouter « Candy Bianca » depuis l'écran d'accueil. Il affiche le même
+  état que la notification permanente (titre, détail, temps restant, point de couleur) et propose
+  **Pause**, **Arrêter** et **Relancer** (si un cycle terminé est mémorisé et qu'aucun cycle ne tourne).
+  Toucher le widget ouvre l'application. Si la surveillance est désactivée dans ⚙, il l'indique sans
+  bouton. Le relevé vient du service de surveillance (ou de l'application quand elle est ouverte).
+
 ## Limites
 
 - Le téléphone doit être sur le même Wi-Fi (2,4 GHz) que la machine, avec l'isolation des clients
