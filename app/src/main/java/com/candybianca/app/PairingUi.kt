@@ -4,7 +4,10 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.provider.Settings
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -54,6 +57,8 @@ class PairingUi(
     private val onFinished: () -> Unit,
 ) {
     private var running = false
+    private var pendingShow = false
+    private var locationDialogShowing = false
     private val logLines = StringBuilder()
     private val clockFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
 
@@ -97,11 +102,28 @@ class PairingUi(
             toast("Appairage déjà en cours…")
             return
         }
+        pendingShow = true
         val permission = wifiPermission()
         if (ContextCompat.checkSelfPermission(activity, permission) != PackageManager.PERMISSION_GRANTED) {
             activity.requestPermissions(arrayOf(permission), REQ_PERMISSION)
             return
         }
+        // Android exige aussi la localisation activée pour lister les réseaux Wi-Fi.
+        if (!locationEnabled()) {
+            showLocationDialog()
+            return
+        }
+        pendingShow = false
+        openDialog()
+    }
+
+    /** À appeler depuis [AppCompatActivity.onResume] : ouvre l'assistant si la localisation vient d'être activée. */
+    fun onResume() {
+        if (!pendingShow || running || locationDialogShowing) return
+        val permission = wifiPermission()
+        if (ContextCompat.checkSelfPermission(activity, permission) != PackageManager.PERMISSION_GRANTED) return
+        if (!locationEnabled()) return
+        pendingShow = false
         openDialog()
     }
 
@@ -109,11 +131,55 @@ class PairingUi(
     fun onRequestPermissionsResult(requestCode: Int, grantResults: IntArray): Boolean {
         if (requestCode != REQ_PERMISSION) return false
         if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            openDialog()
+            show()
         } else {
+            pendingShow = false
             toast("Sans accès Wi-Fi, impossible de chercher les réseaux ou de se connecter à celui de la machine. Autorisez l'accès dans les réglages Android.")
         }
         return true
+    }
+
+    private fun locationEnabled(): Boolean = try {
+        val lm = activity.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            lm.isLocationEnabled
+        } else {
+            Settings.Secure.getInt(
+                activity.contentResolver,
+                Settings.Secure.LOCATION_MODE,
+                Settings.Secure.LOCATION_MODE_OFF,
+            ) != Settings.Secure.LOCATION_MODE_OFF
+        }
+    } catch (_: Exception) {
+        true
+    }
+
+    private fun showLocationDialog() {
+        if (locationDialogShowing) return
+        locationDialogShowing = true
+        AlertDialog.Builder(activity)
+            .setTitle("Localisation désactivée")
+            .setMessage(
+                "Android exige la localisation pour chercher les réseaux Wi-Fi et lire le nom du Wi-Fi actuel.\n\n" +
+                    "Activez « Localisation » dans les paramètres du téléphone. En revenant ici, l'assistant d'appairage s'ouvrira tout seul."
+            )
+            .setPositiveButton("Ouvrir la localisation") { _, _ ->
+                locationDialogShowing = false
+                try {
+                    activity.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                } catch (_: Exception) {
+                    toast("Ouvrez les paramètres du téléphone puis activez la localisation.")
+                }
+            }
+            .setNegativeButton("Annuler") { _, _ ->
+                pendingShow = false
+                locationDialogShowing = false
+            }
+            .setOnCancelListener {
+                pendingShow = false
+                locationDialogShowing = false
+            }
+            .show()
     }
 
     // ------------------------------------------------------------- assistant
@@ -211,6 +277,32 @@ class PairingUi(
                 tvScanStatus.visibility = View.VISIBLE
                 tvScanStatus.text = "Wi-Fi désactivé : activez le Wi-Fi du téléphone puis réessayez."
                 wifiList.removeAllViews()
+                return
+            }
+            if (!locationEnabled()) {
+                scanDone = false
+                tvScanStatus.visibility = View.VISIBLE
+                tvScanStatus.text = "Localisation Android désactivée : Android cache la liste des réseaux Wi-Fi. Activez la localisation puis réessayez (ou saisissez le nom du réseau à la main)."
+                wifiList.removeAllViews()
+                wifiList.addView(TextView(activity).apply {
+                    text = "Ouvrir les paramètres de localisation"
+                    setTextColor(color(R.color.accent))
+                    textSize = 13f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    gravity = android.view.Gravity.CENTER
+                    setBackgroundResource(R.drawable.bg_button_blue)
+                    setPadding(dp(12), dp(12), dp(12), dp(12))
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(6) }
+                    setOnClickListener {
+                        try {
+                            activity.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                        } catch (_: Exception) {
+                            toast("Ouvrez les paramètres du téléphone puis activez la localisation.")
+                        }
+                    }
+                })
                 return
             }
             scanning = true

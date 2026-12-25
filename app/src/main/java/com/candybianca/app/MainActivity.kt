@@ -189,6 +189,7 @@ class MainActivity : AppCompatActivity() {
             lockPending = false
             if (prefs.appLockEnabled && locked) showUnlock()
         }
+        pairingUi.onResume()
     }
 
     // ------------------------------------------------------------- verrou
