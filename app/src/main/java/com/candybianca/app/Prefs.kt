@@ -76,5 +76,30 @@ class Prefs(context: Context) {
         get() = sp.getLong("pending_start_at", 0L)
         set(value) = sp.edit().putLong("pending_start_at", value).apply()
 
+    /** Plage silencieuse : coupe le son des alertes la nuit. */
+    var quietEnabled: Boolean
+        get() = sp.getBoolean("quiet_enabled", true)
+        set(value) = sp.edit().putBoolean("quiet_enabled", value).apply()
+
+    /** Début de la plage silencieuse, en minutes depuis minuit (22:00 par défaut). */
+    var quietStartMinutes: Int
+        get() = sp.getInt("quiet_start", QuietHours.DEFAULT_START_MINUTES)
+        set(value) = sp.edit().putInt("quiet_start", value).apply()
+
+    /** Fin de la plage silencieuse, en minutes depuis minuit (07:00 par défaut). */
+    var quietEndMinutes: Int
+        get() = sp.getInt("quiet_end", QuietHours.DEFAULT_END_MINUTES)
+        set(value) = sp.edit().putInt("quiet_end", value).apply()
+
+    /** Heure (ms) d'entrée dans l'état « Terminé » ; 0 si la machine n'est pas terminée. */
+    var finishedSince: Long
+        get() = sp.getLong("finished_since", 0L)
+        set(value) = sp.edit().putLong("finished_since", value).apply()
+
+    /** Le rappel « linge oublié » a déjà été affiché pour cette fin de cycle. */
+    var forgottenReminded: Boolean
+        get() = sp.getBoolean("forgotten_reminded", false)
+        set(value) = sp.edit().putBoolean("forgotten_reminded", value).apply()
+
     companion object
 }

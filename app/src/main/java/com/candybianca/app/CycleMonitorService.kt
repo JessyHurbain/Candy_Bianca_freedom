@@ -188,6 +188,7 @@ class CycleMonitorService : Service() {
                 if (anomaly.kind == AnomalyDetector.KIND_START) prefs.pendingStartAt = 0L
                 notifyAlert(anomaly)
             }
+            trackFinished(prefs, st, now)
         }.onFailure { e ->
             val st = (lastStatus ?: MachineStatus()).copy(
                 online = false,
@@ -300,6 +301,20 @@ class CycleMonitorService : Service() {
         }
     }
 
+    /** Suit l'état « Terminé » pour le rappel « linge oublié » (une fois, 20 min après la fin). */
+    private fun trackFinished(prefs: Prefs, st: MachineStatus, now: Long) {
+        if (st.state == "finished") {
+            if (prefs.finishedSince == 0L) prefs.finishedSince = now
+            if (ForgottenLaundry.shouldRemind(st.state, prefs.finishedSince, now, prefs.forgottenReminded)) {
+                prefs.forgottenReminded = true
+                notifyAlert(ForgottenLaundry.alert(st.programLabel))
+            }
+        } else {
+            if (prefs.finishedSince != 0L) prefs.finishedSince = 0L
+            if (prefs.forgottenReminded) prefs.forgottenReminded = false
+        }
+    }
+
     /** La machine répond de nouveau : remet le compteur à zéro et retire l'alerte injoignable. */
     private fun resetOffline(prefs: Prefs) {
         if (prefs.offlineFailures != 0) prefs.offlineFailures = 0
@@ -387,7 +402,8 @@ class CycleMonitorService : Service() {
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val builder = NotificationCompat.Builder(this, CHANNEL_ALERT)
+        val quiet = isQuietNow()
+        val builder = NotificationCompat.Builder(this, if (quiet) CHANNEL_ALERT_SILENT else CHANNEL_ALERT)
             .setSmallIcon(R.drawable.ic_stat_cycle)
             .setContentTitle(alert.title)
             .setContentText(alert.message)
@@ -395,8 +411,12 @@ class CycleMonitorService : Service() {
             .setContentIntent(pi)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
+        if (quiet) {
+            builder.setSilent(true)
+        } else {
+            builder.setDefaults(NotificationCompat.DEFAULT_ALL)
+        }
         if (QuickActions.replayOffered(alert.kind)) {
             builder.addAction(
                 R.drawable.ic_stat_cycle,
@@ -408,6 +428,7 @@ class CycleMonitorService : Service() {
         val id = when {
             alert.kind == "offline" -> NOTIF_OFFLINE
             AnomalyDetector.isAnomaly(alert.kind) -> NOTIF_ANOMALY
+            alert.kind == ForgottenLaundry.KIND -> NOTIF_FORGOTTEN
             else -> NOTIF_ALERT
         }
         try {
@@ -436,18 +457,50 @@ class CycleMonitorService : Service() {
             description = "Prévient quand le cycle est terminé, en erreur, ou quand la machine ne répond plus."
             enableVibration(true)
         }
+        val alertSilent = NotificationChannel(
+            CHANNEL_ALERT_SILENT,
+            "Alertes machine silencieuses (nuit)",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "Alertes visibles sans son pendant la plage silencieuse ou le mode Ne pas déranger."
+            setSound(null, null)
+            enableVibration(false)
+        }
         nm.createNotificationChannel(ongoing)
         nm.createNotificationChannel(alert)
+        nm.createNotificationChannel(alertSilent)
+    }
+
+    /** Vrai si les alertes doivent être silencieuses (plage silencieuse ou Ne pas déranger). */
+    private fun isQuietNow(): Boolean {
+        val prefs = Prefs(applicationContext)
+        val nm = getSystemService(NotificationManager::class.java)
+        val filter = try {
+            nm.currentInterruptionFilter
+        } catch (_: Exception) {
+            NotificationManager.INTERRUPTION_FILTER_ALL
+        }
+        val dnd = filter != NotificationManager.INTERRUPTION_FILTER_ALL &&
+            filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+        return QuietHours.shouldSilence(
+            nowMinutes = QuietHours.minutesOfDay(System.currentTimeMillis()),
+            enabled = prefs.quietEnabled,
+            startMinutes = prefs.quietStartMinutes,
+            endMinutes = prefs.quietEndMinutes,
+            dndActive = dnd,
+        )
     }
 
     companion object {
         private const val CHANNEL_ONGOING = "surveillance"
         private const val CHANNEL_ALERT = "fin_cycle"
+        private const val CHANNEL_ALERT_SILENT = "fin_cycle_silencieux"
         private const val NOTIF_ONGOING = 1001
         private const val NOTIF_ALERT = 1002
         private const val NOTIF_OFFLINE = 1003
         private const val NOTIF_ACTION_ERROR = 1004
         private const val NOTIF_ANOMALY = 1005
+        private const val NOTIF_FORGOTTEN = 1006
         private const val ACTION_PAUSE = "com.candybianca.app.action.PAUSE"
         private const val ACTION_STOP = "com.candybianca.app.action.STOP"
         private const val ACTION_REPLAY = "com.candybianca.app.action.REPLAY"

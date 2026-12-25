@@ -66,6 +66,13 @@ Python (dossier parent) et ne la modifie pas.
   **Alerte machine injoignable** : si 3 relevés en arrière-plan consécutifs échouent (environ 90 s),
   une notification « Machine injoignable » s'affiche une seule fois par coupure. Elle disparaît et le
   compteur repart à zéro dès que la machine répond de nouveau.
+  **Plage silencieuse** : réglable dans ⚙ (case « Plage silencieuse », de 22:00 à 07:00 par défaut ;
+  toucher les heures pour les changer). Pendant cette plage, et dès que le téléphone est en mode
+  **Ne pas déranger**, les alertes restent visibles mais sans son ni vibration (canal de notification
+  silencieux dédié).
+  **Rappel « linge oublié »** : 20 min après la fin d'un cycle, si la machine est toujours sur
+  « Terminé », une notification « Linge oublié » le rappelle (une seule fois par cycle ; elle reste
+  silencieuse pendant la plage silencieuse ou le mode Ne pas déranger).
   **Détection d'anomalies** (notification à haute priorité, une fois par anomalie) :
   - **Temps restant figé** : le temps restant ne bouge plus depuis 10 min alors que le cycle tourne ;
   - **Cycle plus long que prévu** : le cycle dure plus que la durée annoncée à son début, avec 15 min de marge ;

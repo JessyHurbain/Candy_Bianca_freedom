@@ -1107,11 +1107,31 @@ class MainActivity : AppCompatActivity() {
         val btnPairing = view.findViewById<TextView>(R.id.btnPairing)
         val btnPairDetails = view.findViewById<TextView>(R.id.btnPairDetails)
         val cbMonitor = view.findViewById<CheckBox>(R.id.cbMonitor)
+        val cbQuiet = view.findViewById<CheckBox>(R.id.cbQuietHours)
+        val tvQuietStart = view.findViewById<TextView>(R.id.tvQuietStart)
+        val tvQuietEnd = view.findViewById<TextView>(R.id.tvQuietEnd)
         etIp.setText(prefs.ip)
         etPort.setText(prefs.port.toString())
         etKey.setText(prefs.key)
         if (prefs.remtimeUnit == "minutes") rgUnit.check(R.id.rbMinutes) else rgUnit.check(R.id.rbSeconds)
         cbMonitor.isChecked = prefs.monitorEnabled
+        cbQuiet.isChecked = prefs.quietEnabled
+        var quietStart = prefs.quietStartMinutes
+        var quietEnd = prefs.quietEndMinutes
+        tvQuietStart.text = QuietHours.format(quietStart)
+        tvQuietEnd.text = QuietHours.format(quietEnd)
+        tvQuietStart.setOnClickListener {
+            android.app.TimePickerDialog(this, { _, h, m ->
+                quietStart = h * 60 + m
+                tvQuietStart.text = QuietHours.format(quietStart)
+            }, quietStart / 60, quietStart % 60, true).show()
+        }
+        tvQuietEnd.setOnClickListener {
+            android.app.TimePickerDialog(this, { _, h, m ->
+                quietEnd = h * 60 + m
+                tvQuietEnd.text = QuietHours.format(quietEnd)
+            }, quietEnd / 60, quietEnd % 60, true).show()
+        }
 
         val dialog = AlertDialog.Builder(this)
             .setTitle("Réglages de la connexion")
@@ -1140,6 +1160,9 @@ class MainActivity : AppCompatActivity() {
                 prefs.key = key
                 prefs.remtimeUnit = if (rgUnit.checkedRadioButtonId == R.id.rbMinutes) "minutes" else "seconds"
                 prefs.monitorEnabled = cbMonitor.isChecked
+                prefs.quietEnabled = cbQuiet.isChecked
+                prefs.quietStartMinutes = quietStart
+                prefs.quietEndMinutes = quietEnd
                 updateMonitor()
                 status = null
                 cycleTotalSeconds = null
