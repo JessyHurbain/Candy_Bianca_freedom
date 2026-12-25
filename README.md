@@ -48,7 +48,11 @@ Python (dossier parent) et ne la modifie pas.
   Autorisations demandées : accès Wi-Fi / état réseau (et modification de l'état réseau, sans dialogue),
   et localisation (Android ≤ 12) ou appareils à proximité (Android 13+), plus les notifications (Android 13+).
 - **Notification de fin de cycle** : un service visible en arrière-plan (`CycleMonitorService`) interroge la
-  machine **au plus une fois toutes les 30 s** (moins souvent si l'application vient de lire la machine).
+  machine avec une **cadence adaptative** : **toutes les 30 s** quand un cycle tourne (en cours, en pause
+  ou en départ différé), **toutes les 5 min** quand elle est prête, arrêtée, terminée ou en erreur
+  (la notification indique « relevé toutes les 5 min »). Hors ligne, il réessaie toutes les 30 s pour
+  déclencher l'alerte, puis passe à 5 min. Au **retour du Wi-Fi** (ou de tout réseau), il reprend
+  **immédiatement** sans attendre la cadence lente. Pendant un appairage, il n'interroge pas la machine.
   Quand un cycle actif passe à « terminé » ou « erreur », une notification à haute priorité s'affiche
   (avec le programme et le code d'erreur). Une notification permanente de faible priorité montre l'état
   du cycle. Il enregistre aussi le cycle (début, fin « terminé » ou « erreur ») dans l'historique,

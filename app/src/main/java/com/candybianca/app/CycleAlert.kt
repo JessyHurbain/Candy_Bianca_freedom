@@ -40,13 +40,35 @@ object CycleAlert {
     }
 }
 
-/** Cadence de la surveillance : au plus une interrogation de la machine toutes les 30 s. */
+/**
+ * Cadence de la surveillance : 30 s pendant un cycle, 5 min quand la machine est prête, arrêtée
+ * ou hors ligne depuis assez longtemps.
+ */
 object MonitorSchedule {
-    const val MIN_INTERVAL_MS = 30_000L
+    const val ACTIVE_INTERVAL_MS = 30_000L
+    const val IDLE_INTERVAL_MS = 300_000L
+    const val MIN_INTERVAL_MS = ACTIVE_INTERVAL_MS
+    private val ACTIVE_STATES = setOf("running", "paused", "delayed", "delay_selection")
 
-    /** Temps d'attente avant la prochaine interrogation (0 si l'intervalle est déjà écoulé). */
+    /**
+     * Délai entre deux relevés.
+     * @param online vrai si le dernier relevé a répondu
+     * @param consecutiveFailures nombre de relevés en échec consécutifs
+     */
+    fun intervalMs(online: Boolean, state: String?, consecutiveFailures: Int = 0): Long = when {
+        // Hors ligne : 30 s le temps de déclencher l'alerte (3 échecs), puis 5 min pour épargner la batterie.
+        !online -> if (consecutiveFailures < OfflineAlert.THRESHOLD) ACTIVE_INTERVAL_MS else IDLE_INTERVAL_MS
+        state != null && state in ACTIVE_STATES -> ACTIVE_INTERVAL_MS
+        else -> IDLE_INTERVAL_MS
+    }
+
+    /** Temps d'attente avant la prochaine interrogation (0 si le délai est déjà écoulé). */
     fun waitMs(lastPollAt: Long, now: Long, minIntervalMs: Long = MIN_INTERVAL_MS): Long {
         if (lastPollAt <= 0L) return 0L
         return (minIntervalMs - (now - lastPollAt)).coerceIn(0L, minIntervalMs)
     }
+
+    /** Texte court d'un délai : « 30 s » ou « 5 min ». */
+    fun label(intervalMs: Long): String =
+        if (intervalMs >= 60_000L) "${intervalMs / 60_000L} min" else "${intervalMs / 1000L} s"
 }

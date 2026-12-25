@@ -8,6 +8,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -19,26 +21,36 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Service visible en arrière-plan : interroge la machine au plus une fois toutes les 30 s
- * et affiche une notification quand le cycle est terminé ou en erreur.
+ * Service visible en arrière-plan : interroge la machine avec une cadence adaptative
+ * (30 s pendant un cycle, 5 min quand elle est prête, arrêtée ou hors ligne), reprend
+ * immédiatement au retour du Wi-Fi, et affiche une notification quand le cycle est
+ * terminé ou en erreur.
  */
 class CycleMonitorService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
     private var lastStatus: MachineStatus? = null
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+
+    @Volatile
+    private var networkEventAt = 0L
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         ensureChannels()
+        registerNetworkWake()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -55,28 +67,70 @@ class CycleMonitorService : Service() {
 
     override fun onDestroy() {
         job?.cancel()
+        unregisterNetworkWake()
+        wake.close()
         scope.cancel()
         super.onDestroy()
     }
 
     // -------------------------------------------------------------- boucle
 
+    /** Réveille la boucle dès qu'un réseau (le Wi-Fi maison) revient. */
+    private fun registerNetworkWake() {
+        if (networkCallback != null) return
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                networkEventAt = System.currentTimeMillis()
+                wake.trySend(Unit)
+            }
+        }
+        try {
+            cm.registerDefaultNetworkCallback(cb)
+            networkCallback = cb
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun unregisterNetworkWake() {
+        val cb = networkCallback ?: return
+        networkCallback = null
+        try {
+            getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(cb)
+        } catch (_: Exception) {
+        }
+    }
+
     private suspend fun loop() {
         val prefs = Prefs(applicationContext)
         val history = HistoryStore(applicationContext)
         while (currentCoroutineContext().isActive) {
-            // Respecte l'intervalle minimal même si l'application a relevé la machine entre-temps.
-            val wait = MonitorSchedule.waitMs(prefs.lastPollAt, System.currentTimeMillis())
-            if (wait > 0) {
-                delay(wait)
-                continue
-            }
             if (!prefs.monitorEnabled) {
                 stopSelf()
                 return
             }
+            if (PairingUi.pairingActive) {
+                // Appairage en cours : le téléphone est sur le réseau de la machine, ne pas l'interroger.
+                delay(2_000L)
+                continue
+            }
+            val now = System.currentTimeMillis()
+            val interval = MonitorSchedule.intervalMs(
+                online = lastStatus?.online ?: true,
+                state = lastStatus?.state,
+                consecutiveFailures = prefs.offlineFailures,
+            )
+            // Premier relevé du service, ou délai écoulé depuis le dernier relevé (application comprise).
+            var wait = if (lastStatus == null) 0L else MonitorSchedule.waitMs(prefs.lastPollAt, now, interval)
+            // Réseau revenu depuis le dernier relevé : relevé immédiat sans attendre la cadence lente.
+            if (networkEventAt > prefs.lastPollAt) wait = 0L
+            if (wait > 0) {
+                val woken = withTimeoutOrNull(wait) { wake.receive() } != null
+                if (!woken) continue
+                if (networkEventAt <= prefs.lastPollAt) continue
+                if (PairingUi.pairingActive) continue
+            }
             pollOnce(prefs, history)
-            delay(MonitorSchedule.waitMs(prefs.lastPollAt, System.currentTimeMillis()))
         }
     }
 
@@ -138,9 +192,9 @@ class CycleMonitorService : Service() {
 
     // -------------------------------------------------------- notifications
 
-    private fun ongoingText(st: MachineStatus, failures: Int = 0): Pair<String, String> {
+    private fun ongoingText(st: MachineStatus, failures: Int = 0, retryIn: String = "30 s"): Pair<String, String> {
         if (!st.online) return "Machine injoignable" to
-            (if (failures > 0) "$failures relevé(s) sans réponse · nouvel essai dans 30 s" else "Nouvel essai dans 30 s")
+            (if (failures > 0) "$failures relevé(s) sans réponse · nouvel essai dans $retryIn" else "Nouvel essai dans $retryIn")
         return when (st.state) {
             "running" -> "Lavage en cours" to listOfNotNull(
                 st.programLabel,
@@ -155,13 +209,14 @@ class CycleMonitorService : Service() {
             "finished" -> "Cycle terminé" to "Vous pouvez retirer le linge"
             "error" -> (if (st.errorCode != null) "Erreur machine ${st.errorCode}" else "Erreur machine") to
                 (st.errorLabel ?: st.programLabel ?: "Consultez la machine")
-            "ready", "off" -> "Surveillance active" to "En attente d'un cycle"
+            "ready", "off" -> "Surveillance active" to "En attente d'un cycle · relevé toutes les $retryIn"
             else -> "Surveillance active" to (st.stateLabel.ifEmpty { "En attente d'un cycle" })
         }
     }
 
     private fun notifyOngoing(st: MachineStatus, failures: Int = 0) {
-        val (title, text) = ongoingText(st, failures)
+        val retry = MonitorSchedule.label(MonitorSchedule.intervalMs(st.online, st.state, failures))
+        val (title, text) = ongoingText(st, failures, retry)
         try {
             NotificationManagerCompat.from(this).notify(NOTIF_ONGOING, buildOngoing(title, text))
         } catch (_: SecurityException) {

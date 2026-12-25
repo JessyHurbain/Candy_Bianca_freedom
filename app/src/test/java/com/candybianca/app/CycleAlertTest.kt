@@ -116,4 +116,43 @@ class MonitorScheduleTest {
         val now = 1_000_000L
         assertEquals(30_000L, MonitorSchedule.waitMs(now + 5_000L, now))
     }
+
+    @Test
+    fun activeCyclePollsEvery30s() {
+        assertEquals(30_000L, MonitorSchedule.intervalMs(true, "running"))
+        assertEquals(30_000L, MonitorSchedule.intervalMs(true, "paused"))
+        assertEquals(30_000L, MonitorSchedule.intervalMs(true, "delayed"))
+        assertEquals(30_000L, MonitorSchedule.intervalMs(true, "delay_selection"))
+    }
+
+    @Test
+    fun readyOrOffPollsEvery5min() {
+        assertEquals(300_000L, MonitorSchedule.intervalMs(true, "ready"))
+        assertEquals(300_000L, MonitorSchedule.intervalMs(true, "off"))
+        assertEquals(300_000L, MonitorSchedule.intervalMs(true, "finished"))
+        assertEquals(300_000L, MonitorSchedule.intervalMs(true, "error"))
+        assertEquals(300_000L, MonitorSchedule.intervalMs(true, null))
+    }
+
+    @Test
+    fun offlineKeeps30sUntilAlertThenSlowsDown() {
+        assertEquals(30_000L, MonitorSchedule.intervalMs(false, "running", 1))
+        assertEquals(30_000L, MonitorSchedule.intervalMs(false, "running", 2))
+        assertEquals(300_000L, MonitorSchedule.intervalMs(false, "running", 3))
+        assertEquals(300_000L, MonitorSchedule.intervalMs(false, null, 5))
+    }
+
+    @Test
+    fun waitUsesChosenInterval() {
+        val now = 1_000_000L
+        val idle = MonitorSchedule.intervalMs(true, "ready")
+        assertEquals(290_000L, MonitorSchedule.waitMs(now - 10_000L, now, idle))
+        assertEquals(0L, MonitorSchedule.waitMs(now - 300_000L, now, idle))
+    }
+
+    @Test
+    fun labelIsShort() {
+        assertEquals("30 s", MonitorSchedule.label(30_000L))
+        assertEquals("5 min", MonitorSchedule.label(300_000L))
+    }
 }

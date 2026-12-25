@@ -390,6 +390,7 @@ class PairingUi(
                     feedback(advice.message, false)
                 }
                 running = true
+                pairingActive = true
                 positive.isEnabled = false
                 btnBack.isEnabled = false
                 feedback("Connexion au réseau « $ap »… Acceptez la fenêtre Android si elle s'affiche.", true)
@@ -405,6 +406,7 @@ class PairingUi(
                         Outcome(false, e.message ?: "Appairage impossible.")
                     } finally {
                         running = false
+                        PairingUi.pairingActive = false
                     }
                     log("Résultat : ${outcome.message}")
                     prefs.pairingLog = logLines.toString()
@@ -900,5 +902,9 @@ class PairingUi(
         private const val REQ_PERMISSION = 4201
         private const val CONNECT_TIMEOUT_MS = 45000
         private const val SETTLE_MS = 800L
+
+        /** Vrai pendant un appairage : le service de surveillance n'interroge pas la machine. */
+        @Volatile
+        var pairingActive: Boolean = false
     }
 }
