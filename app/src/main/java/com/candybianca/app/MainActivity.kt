@@ -86,7 +86,12 @@ class MainActivity : AppCompatActivity() {
                 scanQrPhoto()
             } else {
                 cleanupQrPhoto()
+                Toast.makeText(this, "Aucune photo prise. Vous pouvez choisir une image à la place.", Toast.LENGTH_LONG).show()
             }
+        }
+    private val qrImageLauncher: ActivityResultLauncher<Array<String>> =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) startQrImageImport(uri)
         }
 
     private var selectedProgram: Program = Programs.ALL.first()
@@ -1798,7 +1803,7 @@ class MainActivity : AppCompatActivity() {
             }
             btnQrScan.setOnClickListener {
                 dialog.dismiss()
-                startQrScan()
+                showQrScanChooser()
             }
             btnScanLan.setOnClickListener {
                 tvScanResult.visibility = View.VISIBLE
@@ -2460,15 +2465,59 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun showQrScanChooser() {
+        // Pas de setMessage avec setItems : Android masque alors la liste des choix.
+        val options = arrayOf(
+            "Prendre une photo (puis valider avec ✓)",
+            "Choisir une image (capture d'écran du QR code)",
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Scanner un QR code")
+            .setItems(options) { _, which ->
+                if (which == 0) startQrScan() else startQrImagePick()
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
     private fun startQrScan() {
         try {
             val dir = java.io.File(cacheDir, "qr").apply { mkdirs() }
             val file = java.io.File(dir, "scan.jpg")
             qrPhotoFile = file
             val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            Toast.makeText(this, "Prenez la photo du QR code, puis validez avec ✓.", Toast.LENGTH_LONG).show()
             qrScanLauncher.launch(uri)
         } catch (e: Exception) {
             Toast.makeText(this, "Appareil photo indisponible : ${e.message ?: "erreur"}.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun startQrImagePick() {
+        try {
+            qrImageLauncher.launch(arrayOf("image/*"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Sélecteur d'images indisponible : ${e.message ?: "erreur"}.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun startQrImageImport(uri: Uri) {
+        lifecycleScope.launch {
+            val dir = java.io.File(cacheDir, "qr").apply { mkdirs() }
+            val file = java.io.File(dir, "scan.jpg")
+            qrPhotoFile = file
+            val copied = withContext(Dispatchers.IO) {
+                runCatching {
+                    val input = contentResolver.openInputStream(uri) ?: error("Image illisible")
+                    input.use { inp -> file.outputStream().use { out -> inp.copyTo(out) } }
+                }
+            }
+            if (copied.isFailure) {
+                cleanupQrPhoto()
+                Toast.makeText(this@MainActivity, "Image illisible : réessayez.", Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            scanQrPhoto()
         }
     }
 
@@ -2487,11 +2536,12 @@ class MainActivity : AppCompatActivity() {
                         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                         android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
                         var sample = 1
-                        while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
+                        while (bounds.outWidth / sample > 2400 || bounds.outHeight / sample > 2400) sample *= 2
                         val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
                         val bmp = android.graphics.BitmapFactory.decodeFile(file.absolutePath, opts)
                             ?: error("Photo illisible")
                         val text = QrShare.decode(bmp) ?: error("Aucun QR code lisible")
+                        if (text.startsWith("http://", true) || text.startsWith("https://", true)) error("Lien web")
                         QrConfig.decode(text) ?: error("Ce QR code n'est pas une configuration Candy Bianca.")
                     }
                 } finally {
@@ -2503,10 +2553,13 @@ class MainActivity : AppCompatActivity() {
             res.onSuccess { settings -> confirmQrRestore(settings) }
                 .onFailure { e ->
                     val msg = when (e.message) {
-                        "Aucun QR code lisible" -> "Aucun QR code lisible sur la photo. Rapprochez-vous et réessayez."
+                        "Aucun QR code lisible" ->
+                            "Aucun QR code lisible sur l'image. Rapprochez-vous, évitez les reflets, puis réessayez."
+                        "Lien web" ->
+                            "Ce QR code est un lien web (par exemple pour télécharger l'application), pas une configuration Candy Bianca. Scannez-le avec l'appareil photo ou le navigateur du téléphone."
                         "Ce QR code n'est pas une configuration Candy Bianca." ->
                             "QR code refusé : configuration incomplète ou invalide (adresse IP manquante ou format inconnu)."
-                        else -> "Photo illisible : réessayez."
+                        else -> "Image illisible : réessayez."
                     }
                     Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
                 }

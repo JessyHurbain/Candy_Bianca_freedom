@@ -37,8 +37,42 @@ object QrShare {
         null
     }
 
-    /** Texte du premier QR code lisible dans l'image ; null si aucun. */
-    fun decode(bitmap: Bitmap): String? = try {
+    /**
+     * Texte du premier QR code lisible dans l'image ; null si aucun.
+     * Réessaie à mi-taille puis au quart : un QR code petit dans une grande photo
+     * (photo prise de loin) se détecte mieux une fois réduit.
+     */
+    fun decode(bitmap: Bitmap): String? {
+        decodeBitmap(bitmap)?.let { return it }
+        if (bitmap.width < 900 || bitmap.height < 900) return null
+        val half = try {
+            Bitmap.createScaledBitmap(bitmap, bitmap.width / 2, bitmap.height / 2, true)
+        } catch (_: Exception) {
+            return null
+        }
+        try {
+            decodeBitmap(half)?.let { return it }
+            if (half.width >= 900 && half.height >= 900) {
+                val quarter = try {
+                    Bitmap.createScaledBitmap(half, half.width / 2, half.height / 2, true)
+                } catch (_: Exception) {
+                    null
+                }
+                if (quarter != null) {
+                    try {
+                        return decodeBitmap(quarter)
+                    } finally {
+                        if (quarter !== half) quarter.recycle()
+                    }
+                }
+            }
+            return null
+        } finally {
+            if (half !== bitmap) half.recycle()
+        }
+    }
+
+    private fun decodeBitmap(bitmap: Bitmap): String? = try {
         val w = bitmap.width
         val h = bitmap.height
         val pixels = IntArray(w * h)
