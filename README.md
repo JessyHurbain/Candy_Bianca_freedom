@@ -126,3 +126,17 @@ ANDROID_HOME=/chemin/vers/android-sdk ./gradlew testDebugUnitTest assembleDebug
 L'APK est produit dans `app/build/outputs/apk/debug/app-debug.apk` (signé avec la clé de debug,
 installable sur téléphone via « sources inconnues »). Une copie est fournie à la racine du dossier :
 `CandyBianca.apk`.
+
+### APK release signée
+
+La signature release utilise un keystore local, ignoré par git (`keystore.properties` et
+`keystore/candy-release.jks`). Sans ces fichiers, `assembleRelease` produit une APK non signée.
+
+```bash
+ANDROID_HOME=/chemin/vers/android-sdk ./gradlew assembleRelease
+```
+
+L'APK signée est dans `app/build/outputs/apk/release/app-release.apk` (copie locale :
+`CandyBianca-release.apk`). Version 1.0 (versionCode 1). Gardez le keystore : chaque mise à jour doit
+être signée avec la même clé. Une APK release ne s'installe pas par-dessus une APK debug :
+désinstallez d'abord l'ancienne version.
