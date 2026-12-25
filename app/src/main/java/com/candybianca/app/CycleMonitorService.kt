@@ -26,7 +26,11 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
 
 /**
  * Service visible en arrière-plan : interroge la machine avec une cadence adaptative
@@ -44,6 +48,7 @@ class CycleMonitorService : Service() {
     @Volatile
     private var networkEventAt = 0L
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private val pollLock = Mutex()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -61,6 +66,11 @@ class CycleMonitorService : Service() {
         ServiceCompat.startForeground(this, NOTIF_ONGOING, initial, type)
         if (job?.isActive != true) {
             job = scope.launch { loop() }
+        }
+        when (intent?.action) {
+            ACTION_PAUSE -> scope.launch { handleCommand(QuickActions.PAUSE) }
+            ACTION_STOP -> scope.launch { handleCommand(QuickActions.STOP) }
+            ACTION_REPLAY -> scope.launch { handleReplay() }
         }
         return START_STICKY
     }
@@ -134,7 +144,11 @@ class CycleMonitorService : Service() {
         }
     }
 
-    private suspend fun pollOnce(prefs: Prefs, history: HistoryStore) {
+    private suspend fun pollOnce(prefs: Prefs, history: HistoryStore) = pollLock.withLock {
+        pollOnceLocked(prefs, history)
+    }
+
+    private suspend fun pollOnceLocked(prefs: Prefs, history: HistoryStore) {
         val started = System.currentTimeMillis()
         prefs.lastPollAt = started
         val result = runCatching { MachineClient(prefs.ip, prefs.port, prefs.key).read() }
@@ -160,7 +174,13 @@ class CycleMonitorService : Service() {
             prefs.monitorLastState = st.state
             resetOffline(prefs)
             notifyOngoing(st)
-            if (alert != null) notifyAlert(alert)
+            if (alert != null) {
+                if (alert.kind == "finished") {
+                    // Mémorise le cycle terminé pour l'action « Relancer le même cycle ».
+                    prefs.lastFinishedFields = runCatching { JSONObject(st.rawFields).toString() }.getOrNull()
+                }
+                notifyAlert(alert)
+            }
         }.onFailure { e ->
             val st = (lastStatus ?: MachineStatus()).copy(
                 online = false,
@@ -175,6 +195,98 @@ class CycleMonitorService : Service() {
                 prefs.offlineAlerted = true
                 notifyAlert(CycleAlert.Alert("offline", OfflineAlert.title(), OfflineAlert.message(failures)))
             }
+        }
+    }
+
+    // ---------------------------------------------------- actions directes
+
+    /** Pause ou Arrêter demandé depuis la notification permanente. */
+    private suspend fun handleCommand(action: String) {
+        val prefs = Prefs(applicationContext)
+        val history = HistoryStore(applicationContext)
+        if (lastStatus == null) pollOnce(prefs, history)
+        val st = lastStatus
+        if (st == null || !st.online) {
+            notifyActionError("Machine injoignable : commande non envoyée.")
+            return
+        }
+        if (st.remoteControlActive != true) {
+            notifyActionError("Télécommande inactive sur la machine. Activez-la sur le bandeau de la machine.")
+            return
+        }
+        val payload = try {
+            Protocol.buildCommand(action, st.rawFields)
+        } catch (e: Exception) {
+            notifyActionError(e.message ?: "Commande impossible.")
+            return
+        }
+        sendPayload(prefs, history, payload)
+    }
+
+    /** « Relancer le même cycle » demandé depuis la notification de fin de cycle. */
+    private suspend fun handleReplay() {
+        val prefs = Prefs(applicationContext)
+        val history = HistoryStore(applicationContext)
+        val payload = QuickActions.replayPayload(prefs.lastFinishedFields)
+        if (payload == null) {
+            notifyActionError("Cycle précédent introuvable : relancez-le depuis l'application.")
+            return
+        }
+        val st = lastStatus
+        if (st != null && st.online) {
+            if (st.remoteControlActive == false) {
+                notifyActionError("Télécommande inactive sur la machine. Activez-la sur le bandeau de la machine.")
+                return
+            }
+            if (st.state in Protocol.ACTIVE_STATES) {
+                notifyActionError("Un cycle est déjà en cours sur la machine.")
+                return
+            }
+        }
+        sendPayload(prefs, history, payload)
+    }
+
+    private suspend fun sendPayload(prefs: Prefs, history: HistoryStore, payload: String) {
+        val res = withContext(Dispatchers.IO) {
+            runCatching { MachineClient(prefs.ip, prefs.port, prefs.key).write(payload) }
+        }
+        if (res.isFailure) {
+            notifyActionError(res.exceptionOrNull()?.message ?: "Commande refusée par la machine.")
+            return
+        }
+        cancelActionError()
+        delay(900L)
+        // Relevé immédiat pour mettre à jour la notification permanente.
+        pollOnce(prefs, history)
+    }
+
+    private fun notifyActionError(message: String) {
+        val pi = PendingIntent.getActivity(
+            this,
+            2,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notif = NotificationCompat.Builder(this, CHANNEL_ALERT)
+            .setSmallIcon(R.drawable.ic_stat_cycle)
+            .setContentTitle("Commande non envoyée")
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .build()
+        try {
+            NotificationManagerCompat.from(this).notify(NOTIF_ACTION_ERROR, notif)
+        } catch (_: SecurityException) {
+        }
+    }
+
+    private fun cancelActionError() {
+        try {
+            NotificationManagerCompat.from(this).cancel(NOTIF_ACTION_ERROR)
+        } catch (_: SecurityException) {
         }
     }
 
@@ -217,20 +329,21 @@ class CycleMonitorService : Service() {
     private fun notifyOngoing(st: MachineStatus, failures: Int = 0) {
         val retry = MonitorSchedule.label(MonitorSchedule.intervalMs(st.online, st.state, failures))
         val (title, text) = ongoingText(st, failures, retry)
+        val commands = QuickActions.ongoingCommands(st.online, st.state)
         try {
-            NotificationManagerCompat.from(this).notify(NOTIF_ONGOING, buildOngoing(title, text))
+            NotificationManagerCompat.from(this).notify(NOTIF_ONGOING, buildOngoing(title, text, commands))
         } catch (_: SecurityException) {
         }
     }
 
-    private fun buildOngoing(title: String, text: String): Notification {
+    private fun buildOngoing(title: String, text: String, commands: List<String> = emptyList()): Notification {
         val pi = PendingIntent.getActivity(
             this,
             0,
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        return NotificationCompat.Builder(this, CHANNEL_ONGOING)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ONGOING)
             .setSmallIcon(R.drawable.ic_stat_cycle)
             .setContentTitle(title)
             .setContentText(text)
@@ -240,7 +353,20 @@ class CycleMonitorService : Service() {
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .build()
+        for (cmd in commands) {
+            if (cmd == QuickActions.PAUSE) {
+                builder.addAction(R.drawable.ic_stat_cycle, "Pause", actionPendingIntent(ACTION_PAUSE, REQ_PAUSE))
+            } else {
+                builder.addAction(R.drawable.ic_stat_cycle, "Arrêter", actionPendingIntent(ACTION_STOP, REQ_STOP))
+            }
+        }
+        return builder.build()
+    }
+
+    /** Intent de service pour une action de notification (Pause, Arrêter, Relancer). */
+    private fun actionPendingIntent(action: String, requestCode: Int): PendingIntent {
+        val intent = Intent(this, CycleMonitorService::class.java).setAction(action)
+        return PendingIntent.getService(this, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     private fun notifyAlert(alert: CycleAlert.Alert) {
@@ -251,7 +377,7 @@ class CycleMonitorService : Service() {
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val notif = NotificationCompat.Builder(this, CHANNEL_ALERT)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ALERT)
             .setSmallIcon(R.drawable.ic_stat_cycle)
             .setContentTitle(alert.title)
             .setContentText(alert.message)
@@ -261,7 +387,14 @@ class CycleMonitorService : Service() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .build()
+        if (QuickActions.replayOffered(alert.kind)) {
+            builder.addAction(
+                R.drawable.ic_stat_cycle,
+                "Relancer le même cycle",
+                actionPendingIntent(ACTION_REPLAY, REQ_REPLAY),
+            )
+        }
+        val notif = builder.build()
         val id = if (alert.kind == "offline") NOTIF_OFFLINE else NOTIF_ALERT
         try {
             NotificationManagerCompat.from(this).notify(id, notif)
@@ -299,6 +432,13 @@ class CycleMonitorService : Service() {
         private const val NOTIF_ONGOING = 1001
         private const val NOTIF_ALERT = 1002
         private const val NOTIF_OFFLINE = 1003
+        private const val NOTIF_ACTION_ERROR = 1004
+        private const val ACTION_PAUSE = "com.candybianca.app.action.PAUSE"
+        private const val ACTION_STOP = "com.candybianca.app.action.STOP"
+        private const val ACTION_REPLAY = "com.candybianca.app.action.REPLAY"
+        private const val REQ_PAUSE = 10
+        private const val REQ_STOP = 11
+        private const val REQ_REPLAY = 12
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(context, Intent(context, CycleMonitorService::class.java))

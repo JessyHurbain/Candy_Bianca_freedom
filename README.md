@@ -57,6 +57,12 @@ Python (dossier parent) et ne la modifie pas.
   (avec le programme et le code d'erreur). Une notification permanente de faible priorité montre l'état
   du cycle. Il enregistre aussi le cycle (début, fin « terminé » ou « erreur ») dans l'historique,
   même si l'application est fermée. Réglage : case « Notification de fin de cycle » dans ⚙ (activée par défaut).
+  **Actions directes** : la notification permanente propose **Pause** et **Arrêter** pendant un cycle
+  (ou **Arrêter** seul en pause ou en départ différé). La notification « Cycle terminé » propose
+  **Relancer le même cycle** (même programme, même température, même essorage, sans départ différé).
+  Chaque action envoie la commande à la machine puis fait un relevé immédiat ; si elle est refusée
+  (télécommande inactive, machine injoignable, cycle déjà en cours), une notification « Commande non
+  envoyée » explique pourquoi.
   **Alerte machine injoignable** : si 3 relevés en arrière-plan consécutifs échouent (environ 90 s),
   une notification « Machine injoignable » s'affiche une seule fois par coupure. Elle disparaît et le
   compteur repart à zéro dès que la machine répond de nouveau.

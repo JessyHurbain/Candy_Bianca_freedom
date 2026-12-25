@@ -66,5 +66,10 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("offline_alerted", false)
         set(value) = sp.edit().putBoolean("offline_alerted", value).apply()
 
+    /** Champs bruts de la machine au dernier cycle terminé (pour « Relancer le même cycle »). */
+    var lastFinishedFields: String?
+        get() = sp.getString("last_finished_fields", null)
+        set(value) = sp.edit().putString("last_finished_fields", value).apply()
+
     companion object
 }
