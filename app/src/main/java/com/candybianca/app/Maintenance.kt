@@ -35,16 +35,15 @@ object Maintenance {
     fun summary(cycles: Int): String {
         val left = remaining(cycles)
         return if (left == 0) {
-            "Cycles depuis le dernier entretien : $cycles. L'entretien est dû : nettoyez le filtre et lancez un auto-nettoyage."
+            "Entretien dû ($cycles cycles)."
         } else {
-            "Cycles depuis le dernier entretien : $cycles sur $CYCLES_BETWEEN_CLEAN. Prochain rappel dans $left cycle(s)."
+            "$cycles sur $CYCLES_BETWEEN_CLEAN cycles. Rappel dans $left cycle(s)."
         }
     }
 
     val GUIDE: String =
-        "• Nettoyage du filtre (tous les $CYCLES_BETWEEN_CLEAN cycles) : ouvrez la trappe en bas de la machine, " +
-            "vidangez l'eau restante, dévissez le filtre, retirez pièces de monnaie et peluches, rincez-le, puis revissez-le bien.\n" +
-            "• Auto-nettoyage du tambour : choisissez le programme Auto-nettoyage sur le sélecteur de la machine et lancez-le à vide. " +
-            "Il n'est pas lançable à distance par l'interface Simply-Fi.\n" +
-            "• Après l'entretien, touchez « Entretien fait » pour remettre le compteur à zéro."
+        "• Filtre (tous les $CYCLES_BETWEEN_CLEAN cycles) : ouvrez la trappe en bas, vidangez l'eau, " +
+            "dévissez le filtre, rincez-le, revissez-le.\n" +
+            "• Auto-nettoyage : sur le sélecteur de la machine, à vide. Il n'est pas lançable à distance.\n" +
+            "• Puis touchez « Entretien fait »."
 }
