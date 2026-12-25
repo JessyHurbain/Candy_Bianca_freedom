@@ -82,7 +82,11 @@ class MainActivity : AppCompatActivity() {
     private var qrPhotoFile: java.io.File? = null
     private val qrScanLauncher: ActivityResultLauncher<Uri> =
         registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-            if (ok) scanQrPhoto()
+            if (ok) {
+                scanQrPhoto()
+            } else {
+                cleanupQrPhoto()
+            }
         }
 
     private var selectedProgram: Program = Programs.ALL.first()
@@ -2468,27 +2472,40 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Supprime la photo temporaire du scan (cache interne uniquement). */
+    private fun cleanupQrPhoto() {
+        runCatching { qrPhotoFile?.delete() }
+        qrPhotoFile = null
+    }
+
     private fun scanQrPhoto() {
         val file = qrPhotoFile ?: return
         lifecycleScope.launch {
             val res = withContext(Dispatchers.IO) {
-                runCatching {
-                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
-                    var sample = 1
-                    while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
-                    val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
-                    val bmp = android.graphics.BitmapFactory.decodeFile(file.absolutePath, opts)
-                        ?: error("Photo illisible")
-                    val text = QrShare.decode(bmp) ?: error("Aucun QR code lisible")
-                    QrConfig.decode(text) ?: error("Ce QR code n'est pas une configuration Candy Bianca.")
+                try {
+                    runCatching {
+                        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+                        var sample = 1
+                        while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
+                        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+                        val bmp = android.graphics.BitmapFactory.decodeFile(file.absolutePath, opts)
+                            ?: error("Photo illisible")
+                        val text = QrShare.decode(bmp) ?: error("Aucun QR code lisible")
+                        QrConfig.decode(text) ?: error("Ce QR code n'est pas une configuration Candy Bianca.")
+                    }
+                } finally {
+                    // La photo n'est plus utile une fois le QR code lu.
+                    runCatching { file.delete() }
                 }
             }
+            if (qrPhotoFile === file) qrPhotoFile = null
             res.onSuccess { settings -> confirmQrRestore(settings) }
                 .onFailure { e ->
                     val msg = when (e.message) {
                         "Aucun QR code lisible" -> "Aucun QR code lisible sur la photo. Rapprochez-vous et réessayez."
-                        "Ce QR code n'est pas une configuration Candy Bianca." -> e.message!!
+                        "Ce QR code n'est pas une configuration Candy Bianca." ->
+                            "QR code refusé : configuration incomplète ou invalide (adresse IP manquante ou format inconnu)."
                         else -> "Photo illisible : réessayez."
                     }
                     Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()

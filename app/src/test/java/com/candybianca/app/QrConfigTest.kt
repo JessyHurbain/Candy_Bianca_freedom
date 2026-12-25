@@ -42,6 +42,8 @@ class QrConfigTest {
     fun keyIsOmittedWhenAbsent() {
         val payload = QrConfig.encode(Backup.Settings(ip = "10.0.0.2"), emptyList())
         assertTrue(!payload.contains("\"k\""))
+        // Un réglage sans IP ne doit jamais être appliqué via QR.
+        assertNull(QrConfig.decode(QrConfig.encode(Backup.Settings(ip = ""), emptyList())))
         val decoded = QrConfig.decode(payload)!!
         assertNull(decoded.key)
         assertEquals("seconds", decoded.remtimeUnit)
@@ -88,6 +90,13 @@ class QrConfigTest {
         assertNull(QrConfig.decode("https://example.com"))
         assertNull(QrConfig.decode(QrConfig.PREFIX + "pas du json"))
         assertNull(QrConfig.decode(QrConfig.PREFIX + """{"v":99,"ip":"10.0.0.2"}"""))
+    }
+
+    @Test
+    fun rejectsEmptyOrMissingIp() {
+        assertNull(QrConfig.decode(QrConfig.PREFIX + """{"v":1,"ip":"","port":80}"""))
+        assertNull(QrConfig.decode(QrConfig.PREFIX + """{"v":1,"ip":"   ","key":"abcdefghijklmnop"}"""))
+        assertNull(QrConfig.decode(QrConfig.PREFIX + """{"v":1,"port":80,"mon":1}"""))
     }
 
     @Test

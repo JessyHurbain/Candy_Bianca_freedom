@@ -47,6 +47,9 @@ object QrConfig {
             return null
         }
         if (o.optInt("v", -1) != VERSION) return null
+        val ip = o.optString("ip", "").trim()
+        // Refusé : une IP vide effacerait les réglages actuels du téléphone.
+        if (ip.isEmpty()) return null
         val port = o.optInt("port", 80).let { if (it in 1..65535) it else 80 }
         val key = if (o.has("k") && !o.isNull("k")) {
             o.optString("k", "").trim().takeIf { it.length == 16 }
@@ -71,7 +74,7 @@ object QrConfig {
         }
 
         return Backup.Settings(
-            ip = o.optString("ip", "").trim(),
+            ip = ip,
             port = port,
             key = key,
             remtimeUnit = if (o.optString("u", "s") == "m") "minutes" else "seconds",

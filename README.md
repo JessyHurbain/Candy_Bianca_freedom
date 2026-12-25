@@ -170,6 +170,8 @@ machine sont masqués.
   incluse), la surveillance, la plage silencieuse, le compteur d'entretien et les favoris sont repris
   en un geste, sans refaire l'appairage de la machine. L'historique, le dernier lancement et le verrou
   de l'application ne sont pas partagés. Le QR code contient la clé en clair si la case est cochée.
+  La photo prise pour le scan est supprimée du cache après lecture, et un QR code dont l'adresse IP
+  est vide ou absente est refusé.
 - **Accessibilité des dialogues** : cibles tactiles d'au moins 48 dp, libellés liés aux champs,
   titres de section annoncés par TalkBack, boutons et champs décrits (QR code, clé, heures),
   étapes de l'appairage et résultats de recherche annoncés automatiquement, textes d'aide agrandis.
