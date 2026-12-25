@@ -72,6 +72,7 @@ class CycleMonitorService : Service() {
             ACTION_PAUSE -> scope.launch { handleCommand(QuickActions.PAUSE) }
             ACTION_STOP -> scope.launch { handleCommand(QuickActions.STOP) }
             ACTION_REPLAY -> scope.launch { handleReplay() }
+            ACTION_LAUNCH_FAVORITE -> scope.launch { handleLaunchFavorite() }
             ACTION_MAINTENANCE_DONE -> markMaintenanceDone()
         }
         return START_STICKY
@@ -254,6 +255,43 @@ class CycleMonitorService : Service() {
             }
         }
         // Relance = lancement en attente : la surveillance vérifie que le cycle démarre bien.
+        prefs.pendingStartAt = System.currentTimeMillis()
+        if (!sendPayload(prefs, history, payload)) prefs.pendingStartAt = 0L
+    }
+
+    /** Premier favori demandé depuis le widget. Vérifie la machine avant d'envoyer le programme. */
+    private suspend fun handleLaunchFavorite() {
+        val prefs = Prefs(applicationContext)
+        val history = HistoryStore(applicationContext)
+        val fav = Favorites.load(prefs.favoritesJson).firstOrNull()
+        val program = fav?.let { Programs.byKey(it.programKey) }
+        if (fav == null || program == null) {
+            notifyActionError("Aucun favori à lancer. Ajoutez-en dans l'onglet Programmes.")
+            return
+        }
+        val payload = try {
+            Protocol.buildProgramStart(program, fav.temperatureC, fav.spinRpm, null, null)
+        } catch (e: Exception) {
+            notifyActionError(e.message ?: "Réglages du favori non lançables.")
+            return
+        }
+        if (lastStatus == null) pollOnce(prefs, history)
+        val st = lastStatus
+        if (st != null && st.online) {
+            if (st.remoteControlActive == false) {
+                notifyActionError("Télécommande inactive sur la machine. Activez-la sur le bandeau de la machine.")
+                return
+            }
+            if (st.state in Protocol.ACTIVE_STATES) {
+                notifyActionError("Un cycle est déjà en cours sur la machine.")
+                return
+            }
+        }
+        prefs.lastLaunch = JSONObject().apply {
+            put("program", program.key)
+            if (fav.temperatureC != null) put("temp", fav.temperatureC)
+            if (fav.spinRpm != null) put("spin", fav.spinRpm)
+        }.toString()
         prefs.pendingStartAt = System.currentTimeMillis()
         if (!sendPayload(prefs, history, payload)) prefs.pendingStartAt = 0L
     }
@@ -517,6 +555,7 @@ class CycleMonitorService : Service() {
         const val ACTION_PAUSE = "com.candybianca.app.action.PAUSE"
         const val ACTION_STOP = "com.candybianca.app.action.STOP"
         const val ACTION_REPLAY = "com.candybianca.app.action.REPLAY"
+        const val ACTION_LAUNCH_FAVORITE = "com.candybianca.app.action.LAUNCH_FAVORITE"
         const val ACTION_MAINTENANCE_DONE = "com.candybianca.app.action.MAINTENANCE_DONE"
         private const val REQ_PAUSE = 10
         private const val REQ_STOP = 11

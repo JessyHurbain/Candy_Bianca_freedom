@@ -11,6 +11,8 @@ object WidgetState {
         val pause: Boolean,
         val stop: Boolean,
         val replay: Boolean,
+        /** Libellé du premier favori à lancer depuis le widget ; null = bouton masqué. */
+        val favoriteLabel: String? = null,
     )
 
     const val DOT_OFFLINE = "offline"
@@ -28,6 +30,7 @@ object WidgetState {
         title: String,
         text: String,
         remainingSeconds: Int?,
+        favoriteLabel: String? = null,
     ): Model {
         if (!monitorEnabled) {
             return Model(
@@ -58,6 +61,7 @@ object WidgetState {
             else -> DOT_IDLE
         }
         val replay = online && hasReplay && state !in Protocol.ACTIVE_STATES
+        val favorite = if (online && state !in Protocol.ACTIVE_STATES) favoriteLabel?.takeIf { it.isNotBlank() } else null
         return Model(
             title = title,
             text = text,
@@ -66,6 +70,7 @@ object WidgetState {
             pause = QuickActions.PAUSE in commands,
             stop = QuickActions.STOP in commands,
             replay = replay,
+            favoriteLabel = favorite,
         )
     }
 }

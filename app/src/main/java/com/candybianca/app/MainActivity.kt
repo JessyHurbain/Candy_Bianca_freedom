@@ -354,6 +354,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnRawJson).setOnClickListener { showRawDialog() }
         findViewById<View>(R.id.btnExport).setOnClickListener { showExportDialog() }
         findViewById<View>(R.id.btnClearHistory).setOnClickListener { confirmClearHistory() }
+        findViewById<View>(R.id.btnManageFavorites).setOnClickListener { showFavoritesManager() }
 
         btnStart.setOnClickListener { if (btnStart.isEnabled) sendCommand("start") }
         btnPause.setOnClickListener { if (btnPause.isEnabled) sendCommand("pause") }
@@ -711,8 +712,19 @@ class MainActivity : AppCompatActivity() {
 
         // Favoris (accueil)
         favoritesRow.removeAllViews()
-        for (fav in Programs.FAVORITES) {
-            favoritesRow.addView(makeFavoriteCard(fav, compact = true) { applyFavorite(fav) })
+        val homeFavs = favoritesList()
+        if (homeFavs.isEmpty()) {
+            favoritesRow.addView(TextView(this).apply {
+                text = "Aucun favori. Ajoutez-en dans l'onglet Programmes (bouton « Gérer »)."
+                setTextColor(cMuted)
+                textSize = 12f
+            })
+        } else {
+            for (fav in homeFavs) {
+                favoritesRow.addView(
+                    makeFavoriteCard(fav, compact = true, onClick = { applyFavorite(fav) }, onLaunch = { launchFavorite(fav) })
+                )
+            }
         }
 
         // Diagnostic rapide
@@ -883,7 +895,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun makeFavoriteCard(fav: Favorite, compact: Boolean, onClick: () -> Unit): LinearLayout {
+    private fun makeFavoriteCard(
+        fav: Favorite,
+        compact: Boolean,
+        onClick: () -> Unit,
+        onLaunch: (() -> Unit)? = null,
+    ): LinearLayout {
         val program = Programs.byKey(fav.programKey)
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -909,6 +926,21 @@ class MainActivity : AppCompatActivity() {
         }
         card.addView(title)
         card.addView(sub)
+        if (onLaunch != null) {
+            card.addView(TextView(this).apply {
+                text = "⚡ Lancer"
+                setTextColor(cAccent)
+                textSize = 11f
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setBackgroundResource(R.drawable.bg_chip_selected)
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(7) }
+                setOnClickListener { onLaunch() }
+            })
+        }
         card.layoutParams = LinearLayout.LayoutParams(
             if (compact) dp(136) else 0, ViewGroup.LayoutParams.WRAP_CONTENT,
             if (compact) 0f else 1f
@@ -919,7 +951,16 @@ class MainActivity : AppCompatActivity() {
     private fun renderPrograms() {
         // Favoris (grille 2 x 2)
         favGrid.removeAllViews()
-        val favRows = Programs.FAVORITES.chunked(2)
+        val favList = favoritesList()
+        if (favList.isEmpty()) {
+            favGrid.addView(TextView(this).apply {
+                text = "Aucun favori. Touchez « Gérer » pour en ajouter."
+                setTextColor(cMuted)
+                textSize = 12f
+                setPadding(0, dp(4), 0, dp(4))
+            })
+        }
+        val favRows = favList.chunked(2)
         for (rowFavs in favRows) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -928,7 +969,7 @@ class MainActivity : AppCompatActivity() {
                 ).apply { bottomMargin = dp(8) }
             }
             for (fav in rowFavs) {
-                val card = makeFavoriteCard(fav, compact = false) { applyFavorite(fav) }
+                val card = makeFavoriteCard(fav, compact = false, onClick = { applyFavorite(fav) }, onLaunch = { launchFavorite(fav) })
                 val p = Programs.byKey(fav.programKey)
                 if (p != null && selectedProgram.key == p.key && selTemp == fav.temperatureC) {
                     card.setBackgroundResource(R.drawable.bg_card_selected)
@@ -1359,6 +1400,215 @@ class MainActivity : AppCompatActivity() {
         renderPrograms()
     }
 
+    // ------------------------------------------------------- favoris
+
+    private fun favoritesList(): List<Favorite> = Favorites.load(prefs.favoritesJson)
+
+    private fun saveFavorites(list: List<Favorite>) {
+        prefs.favoritesJson = Favorites.encode(list)
+        renderHome()
+        renderPrograms()
+        CandyWidget.refresh(this)
+    }
+
+    private fun launchFavorite(fav: Favorite) {
+        val program = Programs.byKey(fav.programKey) ?: return
+        launchProgram(program, fav.temperatureC, fav.spinRpm, null, null)
+    }
+
+    private fun showFavoritesManager() {
+        val list = favoritesList()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        if (list.isEmpty()) {
+            box.addView(TextView(this).apply {
+                text = "Aucun favori. Touchez « Ajouter » pour créer un favori (programme + température + essorage)."
+                setTextColor(cMuted)
+                textSize = 13f
+            })
+        }
+        for ((index, fav) in list.withIndex()) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.bg_card_inner)
+                setPadding(dp(12), dp(10), dp(8), dp(10))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
+            }
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            col.addView(TextView(this).apply {
+                text = fav.label
+                setTextColor(cText)
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+            })
+            val subBits = ArrayList<String>()
+            subBits.add(fav.temperatureC?.let { "$it °C" } ?: "température auto")
+            subBits.add(fav.spinRpm?.let { if (it == 0) "sans essorage" else "$it tr/min" } ?: "essorage auto")
+            col.addView(TextView(this).apply {
+                text = subBits.joinToString(" · ")
+                setTextColor(cMuted)
+                textSize = 11f
+                setPadding(0, dp(2), 0, 0)
+            })
+            row.addView(col)
+            row.addView(TextView(this).apply {
+                text = "Modifier"
+                setTextColor(cAccent)
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                setOnClickListener { showFavoriteEditor(index, fav) }
+            })
+            row.addView(TextView(this).apply {
+                text = "✕"
+                setTextColor(cRed)
+                textSize = 14f
+                setPadding(dp(8), dp(8), dp(4), dp(8))
+                setOnClickListener { confirmDeleteFavorite(index, fav) }
+            })
+            box.addView(row)
+        }
+        val scroll = ScrollView(this).apply { addView(box) }
+        AlertDialog.Builder(this)
+            .setTitle("Mes favoris (${list.size}/${Favorites.MAX})")
+            .setView(scroll)
+            .setPositiveButton("Ajouter") { _, _ ->
+                if (list.size >= Favorites.MAX) {
+                    Toast.makeText(this, "${Favorites.MAX} favoris maximum. Supprimez-en un d'abord.", Toast.LENGTH_LONG).show()
+                    showFavoritesManager()
+                } else {
+                    showFavoriteEditor(null, null)
+                }
+            }
+            .setNegativeButton("Fermer", null)
+            .show()
+    }
+
+    private fun confirmDeleteFavorite(index: Int, fav: Favorite) {
+        AlertDialog.Builder(this)
+            .setTitle("Supprimer le favori")
+            .setMessage("Supprimer « ${fav.label} » ?")
+            .setPositiveButton("Supprimer") { _, _ ->
+                saveFavorites(Favorites.removeAt(favoritesList(), index))
+                Toast.makeText(this, "Favori supprimé.", Toast.LENGTH_SHORT).show()
+                showFavoritesManager()
+            }
+            .setNegativeButton("Annuler") { _, _ -> showFavoritesManager() }
+            .setOnCancelListener { showFavoritesManager() }
+            .show()
+    }
+
+    private fun showFavoriteEditor(index: Int?, existing: Favorite?) {
+        val programs = Programs.ALL
+        var program = existing?.programKey?.let { Programs.byKey(it) } ?: programs.first()
+        var temp: Int? = existing?.temperatureC
+        var spin: Int? = existing?.spinRpm
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        box.addView(TextView(this).apply {
+            text = "Programme"
+            setTextColor(cMuted)
+            textSize = 12f
+        })
+        val spinner = android.widget.Spinner(this)
+        val adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_item, programs.map { it.name })
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        spinner.adapter = adapter
+        spinner.setSelection(programs.indexOf(program).coerceAtLeast(0))
+        box.addView(spinner)
+
+        val tvTempLabel = TextView(this).apply {
+            text = "Température"
+            setTextColor(cMuted)
+            textSize = 12f
+            setPadding(0, dp(10), 0, 0)
+        }
+        box.addView(tvTempLabel)
+        val tempRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val tempScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(tempRow)
+        }
+        box.addView(tempScroll)
+
+        val tvSpinLabel = TextView(this).apply {
+            text = "Essorage"
+            setTextColor(cMuted)
+            textSize = 12f
+            setPadding(0, dp(10), 0, 0)
+        }
+        box.addView(tvSpinLabel)
+        val spinRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val spinScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(spinRow)
+        }
+        box.addView(spinScroll)
+
+        fun renderChips() {
+            tempRow.removeAllViews()
+            tempRow.addView(makeChip("Auto", temp == null) { temp = null; renderChips() })
+            for (t in program.temperatures) {
+                tempRow.addView(makeChip("$t °C", temp == t) { temp = t; renderChips() })
+            }
+            spinRow.removeAllViews()
+            spinRow.addView(makeChip("Auto", spin == null) { spin = null; renderChips() })
+            spinRow.addView(makeChip("Sans", spin == 0) { spin = 0; renderChips() })
+            for (sp in program.spins) {
+                spinRow.addView(makeChip("$sp tr/min", spin == sp) { spin = sp; renderChips() })
+            }
+            val hasTemp = program.temperatures.isNotEmpty()
+            tvTempLabel.visibility = if (hasTemp) View.VISIBLE else View.GONE
+            tempScroll.visibility = if (hasTemp) View.VISIBLE else View.GONE
+        }
+
+        spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val p = programs[position]
+                if (p.key != program.key) {
+                    program = p
+                    temp = temp?.takeIf { it in p.temperatures }
+                    spin = spin?.takeIf { it == 0 || it in p.spins }
+                    renderChips()
+                }
+            }
+
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
+        renderChips()
+
+        val scroll = ScrollView(this).apply { addView(box) }
+        AlertDialog.Builder(this)
+            .setTitle(if (index == null) "Nouveau favori" else "Modifier le favori")
+            .setView(scroll)
+            .setPositiveButton("Enregistrer") { _, _ ->
+                val fav = Favorites.make(program, temp, spin)
+                val current = favoritesList()
+                val updated = if (index == null) Favorites.add(current, fav) else Favorites.replaceAt(current, index, fav)
+                if (updated == null) {
+                    Toast.makeText(this, "Ce favori existe déjà ou la liste est pleine (${Favorites.MAX} maximum).", Toast.LENGTH_LONG).show()
+                } else {
+                    saveFavorites(updated)
+                    Toast.makeText(this, "Favori enregistré : ${fav.label}.", Toast.LENGTH_SHORT).show()
+                }
+                showFavoritesManager()
+            }
+            .setNegativeButton("Annuler") { _, _ -> showFavoritesManager() }
+            .setOnCancelListener { showFavoritesManager() }
+            .show()
+    }
+
     private fun switchTab(tab: Int) {
         currentTab = tab
         scrollHome.visibility = if (tab == 0) View.VISIBLE else View.GONE
@@ -1707,6 +1957,7 @@ class MainActivity : AppCompatActivity() {
         cyclesSinceMaintenance = prefs.cyclesSinceMaintenance,
         lastLaunch = prefs.lastLaunch,
         lastFinishedFields = prefs.lastFinishedFields,
+        favoritesJson = prefs.favoritesJson,
     )
 
     private fun startBackupExport() {
@@ -1716,7 +1967,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(cText)
         }
         val note = TextView(this).apply {
-            text = "La sauvegarde contient les réglages (IP, port, unité, surveillance, plage silencieuse, compteur d'entretien) et l'historique des cycles. Le verrou de l'application et son code ne sont pas sauvegardés."
+            text = "La sauvegarde contient les réglages (IP, port, unité, surveillance, plage silencieuse, compteur d'entretien, favoris) et l'historique des cycles. Le verrou de l'application et son code ne sont pas sauvegardés."
             textSize = 12f
             setTextColor(cMuted)
         }
@@ -1813,6 +2064,7 @@ class MainActivity : AppCompatActivity() {
         prefs.cyclesSinceMaintenance = s.cyclesSinceMaintenance
         prefs.lastLaunch = s.lastLaunch
         prefs.lastFinishedFields = s.lastFinishedFields
+        if (s.favoritesJson != null) prefs.favoritesJson = s.favoritesJson
         history.replaceAll(data.cycles)
         status = null
         cycleTotalSeconds = null

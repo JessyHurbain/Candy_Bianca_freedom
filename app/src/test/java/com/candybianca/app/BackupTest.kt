@@ -43,6 +43,7 @@ class BackupTest {
             cyclesSinceMaintenance = 7,
             lastLaunch = "{\"program\":\"coton\"}",
             lastFinishedFields = "{\"PrNm\":\"1\"}",
+            favoritesJson = "[{\"program\":\"cottons\",\"temp\":40,\"spin\":1000}]",
         )
         val json = Backup.encode(settings, listOf(cycleFinished, cycleError), createdAt = 1_700_002_000_000)
         val data = Backup.decode(json)

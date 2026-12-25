@@ -15,7 +15,8 @@ class WidgetStateTest {
         title: String = "Lavage en cours",
         text: String = "Coton · reste 0:01",
         remainingSeconds: Int? = 65,
-    ) = WidgetState.model(online, state, monitorEnabled, hasReplay, title, text, remainingSeconds)
+        favoriteLabel: String? = null,
+    ) = WidgetState.model(online, state, monitorEnabled, hasReplay, title, text, remainingSeconds, favoriteLabel)
 
     @Test
     fun runningShowsRemainingPauseAndStop() {
@@ -102,6 +103,18 @@ class WidgetStateTest {
         assertFalse(m.pause)
         assertFalse(m.stop)
         assertFalse(m.replay)
+    }
+
+    @Test
+    fun favoriteButtonShownOnlyWhenIdleAndOnline() {
+        assertEquals("Coton 40°", model(state = "ready", favoriteLabel = "Coton 40°").favoriteLabel)
+        assertEquals("Coton 40°", model(state = "finished", hasReplay = true, favoriteLabel = "Coton 40°").favoriteLabel)
+        assertEquals(null, model(state = "running", favoriteLabel = "Coton 40°").favoriteLabel)
+        assertEquals(null, model(state = "paused", favoriteLabel = "Coton 40°").favoriteLabel)
+        assertEquals(null, model(state = "ready", online = false, favoriteLabel = "Coton 40°").favoriteLabel)
+        assertEquals(null, model(state = "ready", favoriteLabel = null).favoriteLabel)
+        assertEquals(null, model(state = null, favoriteLabel = "Coton 40°").favoriteLabel)
+        assertEquals(null, model(state = "ready", monitorEnabled = false, favoriteLabel = "Coton 40°").favoriteLabel)
     }
 
     @Test

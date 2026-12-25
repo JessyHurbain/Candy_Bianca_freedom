@@ -61,6 +61,13 @@ class Prefs(context: Context) {
         get() = sp.getString("last_launch", null)
         set(value) = sp.edit().putString("last_launch", value).apply()
 
+    /** Favoris personnalisés (JSON) ; null = favoris par défaut de Programs.FAVORITES. */
+    var favoritesJson: String?
+        get() = sp.getString("favorites", null)
+        set(value) = sp.edit().apply {
+            if (value == null) remove("favorites") else putString("favorites", value)
+        }.apply()
+
     var lastRawJson: String?
         get() = sp.getString("last_raw_json", null)
         set(value) = sp.edit().putString("last_raw_json", value).apply()

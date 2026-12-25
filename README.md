@@ -105,6 +105,13 @@ Python (dossier parent) et ne la modifie pas.
   moyenne des cycles terminés, le nombre d'erreurs, un graphique à barres des cycles des 8 dernières
   semaines (lundi → dimanche) et les 5 programmes les plus utilisés avec leur part en %. Tout est calculé
   à partir des cycles déjà enregistrés, sans nouvelle donnée.
+- **Favoris personnalisables** (onglet Programmes, bouton « Gérer ») : jusqu'à 6 favoris, chacun avec
+  un programme, une température (ou Auto) et un essorage (ou Auto / Sans). « Modifier » et « ✕ »
+  changent ou suppriment un favori ; « Ajouter » en crée un. Chaque carte de favori a un bouton
+  « ⚡ Lancer » pour envoyer le programme directement (mêmes contrôles machine en ligne / télécommande
+  active que l'onglet Programmes). Le widget de l'accueil propose « ▶ Lancer <premier favori> »
+  quand la machine est en ligne et hors cycle. Les favoris (et le verrou de l'application) sont
+  sauvegardés avec « Sauvegarder réglages et historique » et restaurés avec la sauvegarde.
 - **Sauvegarde et restauration** (boutons dans ⚙) : « Sauvegarder réglages et historique » enregistre un
   fichier JSON (au choix, par défaut `candy-bianca-sauvegarde-AAAA-MM-JJ.json`) avec les réglages
   (IP, port, unité, surveillance, plage silencieuse, compteur d'entretien, dernier lancement, dernier

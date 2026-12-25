@@ -26,6 +26,8 @@ object Backup {
         val cyclesSinceMaintenance: Int = 0,
         val lastLaunch: String? = null,
         val lastFinishedFields: String? = null,
+        /** Favoris personnalisés (JSON) ; null = non inclus, les favoris actuels sont conservés. */
+        val favoritesJson: String? = null,
     )
 
     data class Data(
@@ -46,6 +48,7 @@ object Backup {
             put("cyclesSinceMaintenance", settings.cyclesSinceMaintenance)
             settings.lastLaunch?.let { put("lastLaunch", it) }
             settings.lastFinishedFields?.let { put("lastFinishedFields", it) }
+            settings.favoritesJson?.let { put("favorites", it) }
         }
         val arr = JSONArray()
         for (c in cycles) {
@@ -94,6 +97,7 @@ object Backup {
             cyclesSinceMaintenance = s.optInt("cyclesSinceMaintenance", 0).coerceAtLeast(0),
             lastLaunch = optStringOrNull(s, "lastLaunch"),
             lastFinishedFields = optStringOrNull(s, "lastFinishedFields"),
+            favoritesJson = optStringOrNull(s, "favorites"),
         )
         val cycles = ArrayList<CycleRecord>()
         val arr = root.optJSONArray("cycles") ?: JSONArray()

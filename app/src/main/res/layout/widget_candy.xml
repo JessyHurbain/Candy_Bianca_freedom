@@ -115,4 +115,21 @@
             android:textStyle="bold"
             android:textColor="@color/accent" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/btnWidgetFavorite"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_chip_selected"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+        android:visibility="gone"
+        android:text="▶ Lancer un favori"
+        android:textColor="@color/accent"
+        android:textSize="12sp"
+        android:textStyle="bold" />
 </LinearLayout>

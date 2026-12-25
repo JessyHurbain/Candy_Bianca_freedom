@@ -45,6 +45,7 @@ object CandyWidget {
 
     private fun buildViews(context: Context): RemoteViews {
         val prefs = Prefs(context)
+        val firstFavorite = Favorites.load(prefs.favoritesJson).firstOrNull()
         val model = WidgetState.model(
             online = prefs.widgetOnline,
             state = prefs.widgetState,
@@ -53,6 +54,7 @@ object CandyWidget {
             title = prefs.widgetTitle,
             text = prefs.widgetText,
             remainingSeconds = prefs.widgetRemainingSeconds.takeIf { it > 0 },
+            favoriteLabel = firstFavorite?.label,
         )
         val views = RemoteViews(context.packageName, R.layout.widget_candy)
         views.setTextViewText(R.id.tvWidgetTitle, model.title)
@@ -69,6 +71,15 @@ object CandyWidget {
             R.id.widgetButtons,
             if (model.pause || model.stop || model.replay) View.VISIBLE else View.GONE,
         )
+        val hasFavorite = model.favoriteLabel != null
+        views.setViewVisibility(R.id.btnWidgetFavorite, if (hasFavorite) View.VISIBLE else View.GONE)
+        if (hasFavorite) {
+            views.setTextViewText(R.id.btnWidgetFavorite, "▶ Lancer ${model.favoriteLabel}")
+            views.setOnClickPendingIntent(
+                R.id.btnWidgetFavorite,
+                serviceAction(context, CycleMonitorService.ACTION_LAUNCH_FAVORITE, REQ_FAVORITE),
+            )
+        }
         views.setOnClickPendingIntent(R.id.btnWidgetPause, serviceAction(context, CycleMonitorService.ACTION_PAUSE, REQ_PAUSE))
         views.setOnClickPendingIntent(R.id.btnWidgetStop, serviceAction(context, CycleMonitorService.ACTION_STOP, REQ_STOP))
         views.setOnClickPendingIntent(R.id.btnWidgetReplay, serviceAction(context, CycleMonitorService.ACTION_REPLAY, REQ_REPLAY))
@@ -109,4 +120,5 @@ object CandyWidget {
     private const val REQ_PAUSE = 21
     private const val REQ_STOP = 22
     private const val REQ_REPLAY = 23
+    private const val REQ_FAVORITE = 24
 }
