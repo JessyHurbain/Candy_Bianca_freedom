@@ -54,10 +54,22 @@ object MonitorSchedule {
      * Délai entre deux relevés.
      * @param online vrai si le dernier relevé a répondu
      * @param consecutiveFailures nombre de relevés en échec consécutifs
+     * @param cycleAlerted vrai si l'alerte hors ligne pendant un cycle a déjà été affichée
      */
-    fun intervalMs(online: Boolean, state: String?, consecutiveFailures: Int = 0): Long = when {
-        // Hors ligne : 30 s le temps de déclencher l'alerte (3 échecs), puis 5 min pour épargner la batterie.
-        !online -> if (consecutiveFailures < OfflineAlert.THRESHOLD) ACTIVE_INTERVAL_MS else IDLE_INTERVAL_MS
+    fun intervalMs(
+        online: Boolean,
+        state: String?,
+        consecutiveFailures: Int = 0,
+        cycleAlerted: Boolean = false,
+    ): Long = when {
+        // Hors ligne pendant un cycle : cadence rapide tant que l'alerte « cycle » n'est pas partie.
+        !online -> if (state != null && state in ACTIVE_STATES && !cycleAlerted) {
+            ACTIVE_INTERVAL_MS
+        } else if (consecutiveFailures < OfflineAlert.THRESHOLD) {
+            ACTIVE_INTERVAL_MS
+        } else {
+            IDLE_INTERVAL_MS
+        }
         state != null && state in ACTIVE_STATES -> ACTIVE_INTERVAL_MS
         else -> IDLE_INTERVAL_MS
     }

@@ -136,10 +136,18 @@ class MonitorScheduleTest {
 
     @Test
     fun offlineKeeps30sUntilAlertThenSlowsDown() {
-        assertEquals(30_000L, MonitorSchedule.intervalMs(false, "running", 1))
-        assertEquals(30_000L, MonitorSchedule.intervalMs(false, "running", 2))
-        assertEquals(300_000L, MonitorSchedule.intervalMs(false, "running", 3))
+        assertEquals(30_000L, MonitorSchedule.intervalMs(false, "ready", 1))
+        assertEquals(30_000L, MonitorSchedule.intervalMs(false, "ready", 2))
+        assertEquals(300_000L, MonitorSchedule.intervalMs(false, "ready", 3))
         assertEquals(300_000L, MonitorSchedule.intervalMs(false, null, 5))
+    }
+
+    @Test
+    fun offlineDuringCycleKeepsFastPollingUntilCycleAlert() {
+        // Cycle actif : cadence 30 s tant que l'alerte « injoignable pendant le cycle » n'est pas partie.
+        assertEquals(30_000L, MonitorSchedule.intervalMs(false, "running", 8, cycleAlerted = false))
+        assertEquals(300_000L, MonitorSchedule.intervalMs(false, "running", 8, cycleAlerted = true))
+        assertEquals(300_000L, MonitorSchedule.intervalMs(false, null, 8, cycleAlerted = false))
     }
 
     @Test

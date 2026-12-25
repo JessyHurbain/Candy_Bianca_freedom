@@ -21,9 +21,11 @@ object CandyWidget {
 
     /** Mémorise le relevé (même texte que la notification permanente) et met le widget à jour. */
     fun update(context: Context, st: MachineStatus, failures: Int = 0) {
-        val retry = MonitorSchedule.label(MonitorSchedule.intervalMs(st.online, st.state, failures))
-        val (title, text) = OngoingStatus.text(st, failures, retry)
         val prefs = Prefs(context)
+        val retry = MonitorSchedule.label(
+            MonitorSchedule.intervalMs(st.online, st.state, failures, prefs.offlineAlerted)
+        )
+        val (title, text) = OngoingStatus.text(st, failures, retry)
         prefs.widgetState = st.state
         prefs.widgetOnline = st.online
         prefs.widgetTitle = title

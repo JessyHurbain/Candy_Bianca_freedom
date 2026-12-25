@@ -119,7 +119,7 @@ class WidgetStateTest {
 
     @Test
     fun ongoingTextMatchesNotificationWording() {
-        val running = MachineStatus(online = true, state = "running", programLabel = "Coton", phaseLabel = "Lavage", remainingSeconds = 90)
+        val running = MachineStatus(online = true, state = "running", programLabel = "Coton", phaseLabel = "Lavage", remainingSeconds = 90, polledAt = 0L)
         assertEquals("Lavage en cours" to "Coton · Lavage · reste 0:01", OngoingStatus.text(running, 0, "30 s"))
 
         val ready = MachineStatus(online = true, state = "ready")

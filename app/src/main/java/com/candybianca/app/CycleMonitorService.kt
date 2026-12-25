@@ -132,6 +132,7 @@ class CycleMonitorService : Service() {
                 online = lastStatus?.online ?: true,
                 state = lastStatus?.state,
                 consecutiveFailures = prefs.offlineFailures,
+                cycleAlerted = prefs.offlineAlerted,
             )
             // Premier relevé du service, ou délai écoulé depuis le dernier relevé (application comprise).
             var wait = if (lastStatus == null) 0L else MonitorSchedule.waitMs(prefs.lastPollAt, now, interval)
@@ -153,6 +154,7 @@ class CycleMonitorService : Service() {
 
     private suspend fun pollOnceLocked(prefs: Prefs, history: HistoryStore) {
         val started = System.currentTimeMillis()
+        val previousPollAt = prefs.lastPollAt
         prefs.lastPollAt = started
         val result = runCatching { MachineClient(prefs.ip, prefs.port, prefs.key).read() }
         val now = System.currentTimeMillis()
@@ -193,6 +195,8 @@ class CycleMonitorService : Service() {
             trackFinished(prefs, st, now)
             trackMaintenance(prefs, st)
         }.onFailure { e ->
+            val previousState = lastStatus?.state
+            val cycleActive = previousState != null && previousState in Protocol.ACTIVE_STATES
             val st = (lastStatus ?: MachineStatus()).copy(
                 online = false,
                 commError = e.message ?: "Erreur réseau",
@@ -202,7 +206,20 @@ class CycleMonitorService : Service() {
             val failures = prefs.offlineFailures + 1
             prefs.offlineFailures = failures
             notifyOngoing(st, failures)
-            if (OfflineAlert.shouldAlert(failures, prefs.offlineAlerted)) {
+            if (cycleActive) {
+                // Coupure pendant un cycle : alerte après N minutes sans réponse, avec la durée réelle.
+                if (prefs.offlineSince == 0L) prefs.offlineSince = if (previousPollAt > 0L) previousPollAt else started
+                if (CycleOffline.shouldAlert(prefs.offlineSince, now, prefs.offlineAlerted)) {
+                    prefs.offlineAlerted = true
+                    notifyAlert(
+                        CycleAlert.Alert(
+                            "offline",
+                            CycleOffline.title(),
+                            CycleOffline.message(st.programLabel, now - prefs.offlineSince),
+                        )
+                    )
+                }
+            } else if (OfflineAlert.shouldAlert(failures, prefs.offlineAlerted)) {
                 prefs.offlineAlerted = true
                 notifyAlert(CycleAlert.Alert("offline", OfflineAlert.title(), OfflineAlert.message(failures)))
             }
@@ -355,9 +372,12 @@ class CycleMonitorService : Service() {
         }
     }
 
-    /** Rappel d'entretien dès que le compteur de cycles atteint 30 (une fois par période). */
+    /**
+     * Rappel d'entretien dès que le compteur de cycles atteint 30 (une fois par période).
+     * Déclenché aussi après un cycle oublié (machine restée sur « Terminé » puis libérée).
+     */
     private fun trackMaintenance(prefs: Prefs, st: MachineStatus) {
-        if (st.state != "finished") return
+        if (st.state in Protocol.ACTIVE_STATES) return
         val cycles = prefs.cyclesSinceMaintenance
         if (Maintenance.shouldRemind(cycles, prefs.maintenanceReminded)) {
             prefs.maintenanceReminded = true
@@ -377,6 +397,7 @@ class CycleMonitorService : Service() {
     /** La machine répond de nouveau : remet le compteur à zéro et retire l'alerte injoignable. */
     private fun resetOffline(prefs: Prefs) {
         if (prefs.offlineFailures != 0) prefs.offlineFailures = 0
+        if (prefs.offlineSince != 0L) prefs.offlineSince = 0L
         if (prefs.offlineAlerted) {
             prefs.offlineAlerted = false
             try {
@@ -392,7 +413,10 @@ class CycleMonitorService : Service() {
         OngoingStatus.text(st, failures, retryIn)
 
     private fun notifyOngoing(st: MachineStatus, failures: Int = 0) {
-        val retry = MonitorSchedule.label(MonitorSchedule.intervalMs(st.online, st.state, failures))
+        val prefs = Prefs(applicationContext)
+        val retry = MonitorSchedule.label(
+            MonitorSchedule.intervalMs(st.online, st.state, failures, prefs.offlineAlerted)
+        )
         val (title, text) = ongoingText(st, failures, retry)
         val commands = QuickActions.ongoingCommands(st.online, st.state)
         try {

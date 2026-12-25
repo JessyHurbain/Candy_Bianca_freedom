@@ -105,6 +105,12 @@ Python (dossier parent) et ne la modifie pas.
   moyenne des cycles terminés, le nombre d'erreurs, un graphique à barres des cycles des 8 dernières
   semaines (lundi → dimanche) et les 5 programmes les plus utilisés avec leur part en %. Tout est calculé
   à partir des cycles déjà enregistrés, sans nouvelle donnée.
+- **Alertes utiles** : la notification permanente et le widget affichent l'heure de fin estimée du
+  lavage (« fin vers 20:15 (reste 0:45) ») ou l'heure de départ estimée en différé. Si la machine ne
+  répond plus pendant un cycle actif, une alerte « Machine injoignable pendant le cycle » arrive après
+  3 minutes sans réponse (relevé toutes les 30 s pendant ce temps), avec la durée réelle et le programme.
+  Le rappel « linge oublié » (20 min après la fin) cite aussi le filtre de la pompe, et le rappel
+  d'entretien (30 cycles) se déclenche aussi si la machine a été laissée sur « Terminé » puis libérée.
 - **Guide d'installation et d'appairage** (⚙ → « Guide d'installation et d'appairage ») : liste
   de vérifications en direct avec état ✓ / ⚠ / ✕ et bouton d'action vers le bon réglage Android ou
   l'écran utile : Wi-Fi activé et Wi-Fi maison connecté (nom), localisation Android activée,

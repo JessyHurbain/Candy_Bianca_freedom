@@ -101,6 +101,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("offline_failures", 0)
         set(value) = sp.edit().putInt("offline_failures", value).apply()
 
+    /** Heure (ms) du début de la coupure en cours pendant un cycle ; 0 si la machine répond. */
+    var offlineSince: Long
+        get() = sp.getLong("offline_since", 0L)
+        set(value) = sp.edit().putLong("offline_since", value).apply()
+
     /** L'alerte « machine injoignable » a déjà été affichée pour cette coupure. */
     var offlineAlerted: Boolean
         get() = sp.getBoolean("offline_alerted", false)

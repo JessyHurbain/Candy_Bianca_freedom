@@ -17,7 +17,8 @@ object ForgottenLaundry {
         return CycleAlert.Alert(
             kind = KIND,
             title = "Linge oublié",
-            message = "Le cycle$prog est terminé depuis 20 min et la machine est toujours sur « Terminé ». Pensez à sortir le linge.",
+            message = "Le cycle$prog est terminé depuis 20 min et la machine est toujours sur « Terminé ». " +
+                "Pensez à sortir le linge et à vérifier le filtre de la pompe.",
         )
     }
 }

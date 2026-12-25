@@ -96,5 +96,6 @@ class ForgottenLaundryTest {
         assertTrue(a.message.contains("20 min"))
         assertTrue(a.message.contains("Terminé"))
         assertTrue(a.message.contains("Coton (1)"))
+        assertTrue(a.message.contains("filtre"))
     }
 }
