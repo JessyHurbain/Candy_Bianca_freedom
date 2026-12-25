@@ -12,6 +12,12 @@ linge oublié, entretien, surveillance arrêtée), widget d'écran d'accueil ave
 Relancer / Lancer un favori, historique avec statistiques, guide des erreurs, guide d'installation
 avec vérifications en direct, sauvegarde / restauration, verrou de l'application et clé chiffrée.
 
+## Installer l'application
+
+| QR code de téléchargement | Téléchargement direct |
+| :---: | --- |
+| <img src="docs/qr-release.png" width="170" alt="QR code vers le téléchargement de la dernière release"> | Scannez ce QR code avec l'appareil photo du téléphone pour télécharger l'APK signée de la dernière release.<br><br>Ou touchez : [Télécharger la dernière release (APK)](https://github.com/JessyHurbain/Candy_Bianca_freedom/releases/latest/download/CandyBianca-release.apk)<br>Toutes les versions : [Releases GitHub](https://github.com/JessyHurbain/Candy_Bianca_freedom/releases)<br><br>Le lien pointe toujours vers la dernière release publiée. Android demande d'autoriser l'installation depuis une source inconnue. |
+
 ## Aperçu
 
 | Accueil | Programmes et favoris |
@@ -217,6 +223,6 @@ La signature release utilise un keystore local, ignoré par git (`keystore.prope
 ANDROID_HOME=/chemin/vers/android-sdk ./gradlew assembleRelease
 ```
 
-L'APK signée est dans `app/build/outputs/apk/release/app-release.apk`. Version 1.7 (versionCode 8).
+L'APK signée est dans `app/build/outputs/apk/release/app-release.apk`. Version 1.8 (versionCode 11).
 Gardez le keystore : chaque mise à jour doit être signée avec la même clé. Une APK release ne
 s'installe pas par-dessus une APK debug : désinstallez d'abord l'ancienne version.
