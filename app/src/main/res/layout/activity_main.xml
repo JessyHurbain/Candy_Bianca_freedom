@@ -68,9 +68,12 @@
 
         <TextView
             android:id="@+id/btnSettings"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="Réglages"
             android:gravity="center"
+            android:minHeight="48dp"
+            android:minWidth="48dp"
             android:text="⚙"
             android:textColor="@color/text_muted"
             android:textSize="20sp" />
@@ -553,9 +556,10 @@
 
                         <TextView
                             android:id="@+id/btnDelayMinus"
-                            android:layout_width="46dp"
-                            android:layout_height="46dp"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
                             android:background="@drawable/bg_chip"
+                            android:contentDescription="Réduire le départ différé"
                             android:gravity="center"
                             android:text="−"
                             android:textColor="@color/text"
@@ -575,9 +579,10 @@
 
                         <TextView
                             android:id="@+id/btnDelayPlus"
-                            android:layout_width="46dp"
-                            android:layout_height="46dp"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
                             android:background="@drawable/bg_chip"
+                            android:contentDescription="Augmenter le départ différé"
                             android:gravity="center"
                             android:text="+"
                             android:textColor="@color/text"
@@ -827,7 +832,7 @@
                         <TextView
                             android:id="@+id/btnRawJson"
                             android:layout_width="0dp"
-                            android:layout_height="46dp"
+                            android:layout_height="48dp"
                             android:layout_marginEnd="6dp"
                             android:layout_weight="1"
                             android:background="@drawable/bg_button_ghost"
@@ -840,7 +845,7 @@
                         <TextView
                             android:id="@+id/btnExport"
                             android:layout_width="0dp"
-                            android:layout_height="46dp"
+                            android:layout_height="48dp"
                             android:layout_weight="1"
                             android:background="@drawable/bg_button_ghost"
                             android:gravity="center"
@@ -853,7 +858,7 @@
                     <TextView
                         android:id="@+id/btnClearHistory"
                         android:layout_width="match_parent"
-                        android:layout_height="44dp"
+                        android:layout_height="48dp"
                         android:layout_marginTop="8dp"
                         android:gravity="center"
                         android:text="Effacer l'historique"

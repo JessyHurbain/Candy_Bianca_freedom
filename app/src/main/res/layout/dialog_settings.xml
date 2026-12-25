@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content">
+    android:layout_height="wrap_content"
+    android:clipToPadding="false"
+    android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -9,11 +11,12 @@
         android:orientation="vertical"
         android:paddingHorizontal="20dp"
         android:paddingTop="8dp"
-        android:paddingBottom="4dp">
+        android:paddingBottom="16dp">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:labelFor="@+id/etIp"
             android:text="Adresse IP de la machine"
             android:textColor="@color/text_muted"
             android:textSize="12sp" />
@@ -36,6 +39,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
+            android:labelFor="@+id/etPort"
             android:text="Port HTTP"
             android:textColor="@color/text_muted"
             android:textSize="12sp" />
@@ -58,6 +62,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
+            android:labelFor="@+id/etKey"
             android:text="Clé CANDY_KEY (16 caractères, vide = réponse en clair)"
             android:textColor="@color/text_muted"
             android:textSize="12sp" />
@@ -90,7 +95,10 @@
                 android:layout_height="48dp"
                 android:layout_marginStart="6dp"
                 android:background="@drawable/bg_button_ghost"
+                android:contentDescription="Afficher ou masquer la clé CANDY_KEY"
                 android:gravity="center"
+                android:minHeight="48dp"
+                android:minWidth="48dp"
                 android:paddingHorizontal="10dp"
                 android:text="Afficher"
                 android:textColor="@color/accent"
@@ -110,13 +118,13 @@
             android:id="@+id/rgUnit"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
             android:orientation="horizontal">
 
             <RadioButton
                 android:id="@+id/rbSeconds"
                 android:layout_width="wrap_content"
-                android:layout_height="44dp"
+                android:layout_height="48dp"
                 android:text="Secondes"
                 android:textColor="@color/text"
                 android:textSize="13sp" />
@@ -124,7 +132,7 @@
             <RadioButton
                 android:id="@+id/rbMinutes"
                 android:layout_width="wrap_content"
-                android:layout_height="44dp"
+                android:layout_height="48dp"
                 android:layout_marginStart="12dp"
                 android:text="Minutes"
                 android:textColor="@color/text"
@@ -134,10 +142,11 @@
         <TextView
             android:id="@+id/btnScanLan"
             android:layout_width="match_parent"
-            android:layout_height="46dp"
+            android:layout_height="48dp"
             android:layout_marginTop="12dp"
             android:background="@drawable/bg_button_ghost"
             android:gravity="center"
+            android:minHeight="48dp"
             android:text="Rechercher la machine sur le réseau"
             android:textColor="@color/accent"
             android:textSize="13sp"
@@ -148,6 +157,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
+            android:accessibilityLiveRegion="polite"
             android:textColor="@color/text_muted"
             android:textSize="12sp"
             android:visibility="gone" />
@@ -159,6 +169,7 @@
             android:layout_marginTop="12dp"
             android:background="@drawable/bg_button_blue"
             android:gravity="center"
+            android:minHeight="48dp"
             android:text="Appairer ma machine au Wi-Fi"
             android:textColor="@color/accent"
             android:textSize="14sp"
@@ -167,10 +178,11 @@
         <TextView
             android:id="@+id/btnPairDetails"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
+            android:layout_height="48dp"
             android:layout_marginTop="8dp"
             android:background="@drawable/bg_button_ghost"
             android:gravity="center"
+            android:minHeight="48dp"
             android:text="Détails du dernier appairage"
             android:textColor="@color/accent"
             android:textSize="13sp"
@@ -180,7 +192,10 @@
             android:id="@+id/cbMonitor"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:paddingVertical="4dp"
             android:text="Notification de fin de cycle (surveillance en arrière-plan : 30 s pendant un cycle, 5 min sinon)"
             android:textColor="@color/text"
             android:textSize="13sp" />
@@ -189,7 +204,10 @@
             android:id="@+id/cbQuietHours"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:paddingVertical="4dp"
             android:text="Plage silencieuse (sons coupés la nuit)"
             android:textColor="@color/text"
             android:textSize="13sp" />
@@ -197,7 +215,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="4dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -211,15 +229,17 @@
             <TextView
                 android:id="@+id/tvQuietStart"
                 android:layout_width="96dp"
-                android:layout_height="44dp"
+                android:layout_height="48dp"
                 android:layout_marginStart="8dp"
                 android:background="@drawable/bg_input"
+                android:clickable="true"
+                android:contentDescription="Heure de début de la plage silencieuse"
+                android:focusable="true"
                 android:gravity="center"
+                android:minHeight="48dp"
                 android:text="22:00"
                 android:textColor="@color/text"
-                android:textSize="15sp"
-                android:clickable="true"
-                android:focusable="true" />
+                android:textSize="15sp" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -232,15 +252,17 @@
             <TextView
                 android:id="@+id/tvQuietEnd"
                 android:layout_width="96dp"
-                android:layout_height="44dp"
+                android:layout_height="48dp"
                 android:layout_marginStart="8dp"
                 android:background="@drawable/bg_input"
+                android:clickable="true"
+                android:contentDescription="Heure de fin de la plage silencieuse"
+                android:focusable="true"
                 android:gravity="center"
+                android:minHeight="48dp"
                 android:text="07:00"
                 android:textColor="@color/text"
-                android:textSize="15sp"
-                android:clickable="true"
-                android:focusable="true" />
+                android:textSize="15sp" />
         </LinearLayout>
 
         <TextView
@@ -249,13 +271,16 @@
             android:layout_marginTop="4dp"
             android:text="Pendant la plage silencieuse et en mode Ne pas déranger, les alertes restent visibles mais sans son ni vibration. Touchez les heures pour les changer."
             android:textColor="@color/text_muted"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
 
         <CheckBox
             android:id="@+id/cbAppLock"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:paddingVertical="4dp"
             android:text="Verrouiller l'application (code ou empreinte)"
             android:textColor="@color/text"
             android:textSize="13sp" />
@@ -266,27 +291,29 @@
             android:layout_marginTop="2dp"
             android:text="À l'ouverture, l'application demande le verrouillage de votre téléphone (code, schéma ou empreinte). Sans verrouillage d'écran, définissez un code d'application ci-dessous."
             android:textColor="@color/text_muted"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/btnSetPin"
             android:layout_width="match_parent"
-            android:layout_height="42dp"
+            android:layout_height="48dp"
             android:layout_marginTop="6dp"
             android:background="@drawable/bg_button_ghost"
             android:gravity="center"
+            android:minHeight="48dp"
             android:text="Définir / modifier le code de l'application"
             android:textColor="@color/accent"
-            android:textSize="12sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/btnGuide"
             android:layout_width="match_parent"
-            android:layout_height="46dp"
+            android:layout_height="48dp"
             android:layout_marginTop="12dp"
             android:background="@drawable/bg_button_ghost"
             android:gravity="center"
+            android:minHeight="48dp"
             android:text="Guide des erreurs et entretien"
             android:textColor="@color/accent"
             android:textSize="13sp"
@@ -295,10 +322,11 @@
         <TextView
             android:id="@+id/btnSetupGuide"
             android:layout_width="match_parent"
-            android:layout_height="46dp"
+            android:layout_height="48dp"
             android:layout_marginTop="8dp"
             android:background="@drawable/bg_button_ghost"
             android:gravity="center"
+            android:minHeight="48dp"
             android:text="Guide d'installation et d'appairage"
             android:textColor="@color/accent"
             android:textSize="13sp"
@@ -308,6 +336,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
+            android:accessibilityHeading="true"
             android:text="Sauvegarde (changement de téléphone)"
             android:textColor="@color/text_muted"
             android:textSize="12sp" />
@@ -315,10 +344,11 @@
         <TextView
             android:id="@+id/btnBackupExport"
             android:layout_width="match_parent"
-            android:layout_height="46dp"
+            android:layout_height="48dp"
             android:layout_marginTop="4dp"
             android:background="@drawable/bg_button_ghost"
             android:gravity="center"
+            android:minHeight="48dp"
             android:text="Sauvegarder réglages et historique"
             android:textColor="@color/accent"
             android:textSize="13sp"
@@ -327,10 +357,11 @@
         <TextView
             android:id="@+id/btnBackupImport"
             android:layout_width="match_parent"
-            android:layout_height="46dp"
+            android:layout_height="48dp"
             android:layout_marginTop="8dp"
             android:background="@drawable/bg_button_ghost"
             android:gravity="center"
+            android:minHeight="48dp"
             android:text="Restaurer une sauvegarde"
             android:textColor="@color/accent"
             android:textSize="13sp"
@@ -342,12 +373,13 @@
             android:layout_marginTop="2dp"
             android:text="La sauvegarde contient les réglages et l'historique. Le verrou de l'application et son code ne sont pas sauvegardés."
             android:textColor="@color/text_muted"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
+            android:accessibilityHeading="true"
             android:text="Partage entre téléphones (QR code)"
             android:textColor="@color/text_muted"
             android:textSize="12sp" />
@@ -355,10 +387,11 @@
         <TextView
             android:id="@+id/btnQrShow"
             android:layout_width="match_parent"
-            android:layout_height="46dp"
+            android:layout_height="48dp"
             android:layout_marginTop="4dp"
             android:background="@drawable/bg_button_ghost"
             android:gravity="center"
+            android:minHeight="48dp"
             android:text="Afficher le QR code de configuration"
             android:textColor="@color/accent"
             android:textSize="13sp"
@@ -367,10 +400,11 @@
         <TextView
             android:id="@+id/btnQrScan"
             android:layout_width="match_parent"
-            android:layout_height="46dp"
+            android:layout_height="48dp"
             android:layout_marginTop="8dp"
             android:background="@drawable/bg_button_ghost"
             android:gravity="center"
+            android:minHeight="48dp"
             android:text="Scanner un QR code"
             android:textColor="@color/accent"
             android:textSize="13sp"
@@ -380,9 +414,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:layout_marginBottom="8dp"
             android:text="Le QR code contient l'adresse, la clé (si cochée), la surveillance, la plage silencieuse, le compteur d'entretien et les favoris. Ni l'historique ni le verrou de l'application."
             android:textColor="@color/text_muted"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
     </LinearLayout>
 </ScrollView>

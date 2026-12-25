@@ -240,7 +240,10 @@ class MainActivity : AppCompatActivity() {
         val input = EditText(this).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
             hint = "Code (4 à 6 chiffres)"
-            setPadding(dp(16), dp(8), dp(16), dp(8))
+            contentDescription = "Code de l'application"
+            textSize = 16f
+            minHeight = dp(48)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
         }
         val dialog = AlertDialog.Builder(this)
             .setTitle("Candy Bianca est verrouillée")
@@ -268,15 +271,23 @@ class MainActivity : AppCompatActivity() {
     private fun showPinSetupDialog(onDone: () -> Unit = {}) {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(4))
+            setPadding(dp(20), dp(8), dp(20), dp(8))
         }
         val input1 = EditText(this).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
             hint = "Code (4 à 6 chiffres)"
+            contentDescription = "Nouveau code"
+            textSize = 16f
+            minHeight = dp(48)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         val input2 = EditText(this).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
             hint = "Confirmer le code"
+            contentDescription = "Confirmation du code"
+            textSize = 16f
+            minHeight = dp(48)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         container.addView(input1)
         container.addView(input2)
@@ -900,7 +911,10 @@ class MainActivity : AppCompatActivity() {
             setTextColor(if (selected) cAccent else cText)
             setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
             if (selected) setTypeface(null, Typeface.BOLD)
-            setPadding(dp(13), dp(9), dp(13), dp(9))
+            minHeight = dp(48)
+            minWidth = dp(48)
+            isSelected = selected
+            setPadding(dp(13), dp(10), dp(13), dp(10))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { marginEnd = dp(8) }
@@ -1475,16 +1489,24 @@ class MainActivity : AppCompatActivity() {
             row.addView(TextView(this).apply {
                 text = "Modifier"
                 setTextColor(cAccent)
-                textSize = 12f
+                textSize = 13f
                 setTypeface(null, Typeface.BOLD)
+                contentDescription = "Modifier le favori ${fav.label}"
+                minHeight = dp(48)
+                minWidth = dp(48)
+                gravity = Gravity.CENTER
                 setPadding(dp(8), dp(8), dp(8), dp(8))
                 setOnClickListener { showFavoriteEditor(index, fav) }
             })
             row.addView(TextView(this).apply {
                 text = "✕"
                 setTextColor(cRed)
-                textSize = 14f
-                setPadding(dp(8), dp(8), dp(4), dp(8))
+                textSize = 16f
+                contentDescription = "Supprimer le favori ${fav.label}"
+                minHeight = dp(48)
+                minWidth = dp(48)
+                gravity = Gravity.CENTER
+                setPadding(dp(8), dp(8), dp(8), dp(8))
                 setOnClickListener { confirmDeleteFavorite(index, fav) }
             })
             box.addView(row)
@@ -1534,7 +1556,10 @@ class MainActivity : AppCompatActivity() {
             setTextColor(cMuted)
             textSize = 12f
         })
-        val spinner = android.widget.Spinner(this)
+        val spinner = android.widget.Spinner(this).apply {
+            contentDescription = "Programme"
+            minimumHeight = dp(48)
+        }
         val adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_item, programs.map { it.name })
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         spinner.adapter = adapter
@@ -2371,15 +2396,19 @@ class MainActivity : AppCompatActivity() {
             text = "Inclure la clé machine (le QR code la contiendra en clair)"
             textSize = 13f
             setTextColor(cText)
+            minHeight = dp(48)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(4))
         }
         val note = TextView(this).apply {
             text = "Scannez ce code avec l'autre téléphone via ⚙ → « Scanner un QR code ». L'historique et le verrou de l'application ne sont pas partagés."
-            textSize = 12f
+            textSize = 13f
+            setLineSpacing(dp(2).toFloat(), 1f)
             setTextColor(cMuted)
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(4))
+            setPadding(dp(20), dp(8), dp(20), dp(8))
             addView(note)
             addView(cb)
         }
@@ -2405,6 +2434,7 @@ class MainActivity : AppCompatActivity() {
             setImageBitmap(bitmap)
             setBackgroundColor(android.graphics.Color.WHITE)
             setPadding(dp(10), dp(10), dp(10), dp(10))
+            contentDescription = "QR code de configuration Candy Bianca. Scannez-le depuis l'autre téléphone avec Scanner un QR code."
             layoutParams = LinearLayout.LayoutParams(dp(300), dp(300))
         }
         val box = LinearLayout(this).apply {
