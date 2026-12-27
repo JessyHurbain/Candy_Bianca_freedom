@@ -19,19 +19,35 @@ class Prefs(context: Context) {
      * Clé CANDY_KEY de la machine (vide par défaut : à saisir dans ⚙ si la réponse est chiffrée).
      * Stockée chiffrée (AES-GCM, Android Keystore) ; une ancienne valeur en clair est migrée à la lecture.
      */
+    // Garde en mémoire la dernière clé déchiffrée pour éviter un appel Android Keystore à chaque lecture.
+    private var keyEncCache: String? = null
+    private var keyPlainCache: String = ""
+
     var key: String
         get() {
             val enc = sp.getString("key_enc", null)
-            if (enc != null) return SecretCipher.decrypt(enc) ?: ""
+            if (enc != null) {
+                if (enc == keyEncCache) return keyPlainCache
+                val plain = SecretCipher.decrypt(enc) ?: return ""
+                keyEncCache = enc
+                keyPlainCache = plain
+                return plain
+            }
             val legacy = sp.getString("key", "") ?: ""
             if (legacy.isNotEmpty()) {
                 val e = SecretCipher.encrypt(legacy)
-                if (e != null) sp.edit().putString("key_enc", e).remove("key").apply()
+                if (e != null) {
+                    sp.edit().putString("key_enc", e).remove("key").apply()
+                    keyEncCache = e
+                    keyPlainCache = legacy
+                }
             }
             return legacy
         }
         set(value) {
             val t = value.trim()
+            keyEncCache = null
+            keyPlainCache = ""
             if (t.isEmpty()) {
                 sp.edit().remove("key_enc").remove("key").apply()
             } else {
@@ -187,6 +203,17 @@ class Prefs(context: Context) {
     var widgetRemainingSeconds: Int
         get() = sp.getInt("widget_remaining", -1)
         set(value) = sp.edit().putInt("widget_remaining", value).apply()
+
+    /** Enregistre le relevé du widget en une seule écriture (au lieu de cinq). */
+    fun setWidgetSnapshot(state: String, online: Boolean, title: String, text: String, remainingSeconds: Int) {
+        sp.edit()
+            .putString("widget_state", state)
+            .putBoolean("widget_online", online)
+            .putString("widget_title", title)
+            .putString("widget_text", text)
+            .putInt("widget_remaining", remainingSeconds)
+            .apply()
+    }
 
     companion object
 }

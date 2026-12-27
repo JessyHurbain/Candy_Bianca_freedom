@@ -132,6 +132,9 @@ class QrScanActivity : ComponentActivity() {
     private class QrAnalyzer(private val onFound: (String) -> Unit) : ImageAnalysis.Analyzer {
         private val found = AtomicBoolean(false)
         private var lastTry = 0L
+        // Buffers réutilisés d'une image à l'autre pour éviter d'allouer plusieurs Mo à chaque essai.
+        private var yData = ByteArray(0)
+        private var row = ByteArray(0)
 
         override fun analyze(image: ImageProxy) {
             try {
@@ -156,28 +159,30 @@ class QrScanActivity : ComponentActivity() {
             val height = image.height
             if (width <= 0 || height <= 0) return null
             val buffer = plane.buffer
-            buffer.rewind()
             val rowStride = plane.rowStride
             val pixelStride = plane.pixelStride
-            val data = ByteArray(width * height)
-            val row = ByteArray(rowStride)
-            var out = 0
+            val needed = width * height
+            if (yData.size < needed) yData = ByteArray(needed)
+            if (row.size < rowStride) row = ByteArray(rowStride)
+            val data = yData
+            val rowBuf = row
+            val limit = buffer.limit()
             for (y in 0 until height) {
                 val start = y * rowStride
-                if (start >= buffer.limit()) break
-                val len = minOf(rowStride, buffer.limit() - start)
+                if (start >= limit) break
+                val len = minOf(rowStride, limit - start)
                 buffer.position(start)
-                buffer.get(row, 0, len)
+                buffer.get(rowBuf, 0, len)
+                val out = y * width
                 if (pixelStride == 1) {
-                    System.arraycopy(row, 0, data, out, minOf(width, len))
+                    System.arraycopy(rowBuf, 0, data, out, minOf(width, len))
                 } else {
                     for (x in 0 until width) {
                         val idx = x * pixelStride
                         if (idx >= len) break
-                        data[out + x] = row[idx]
+                        data[out + x] = rowBuf[idx]
                     }
                 }
-                out += width
             }
             return QrYuvDecoder.decode(data, width, height)
         }

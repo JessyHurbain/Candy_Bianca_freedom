@@ -15,6 +15,11 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 /** Génération et lecture d'un QR code (ZXing core, sans dépendance Android hors Bitmap). */
 object QrShare {
 
+    private val decodeHints = mapOf(
+        DecodeHintType.TRY_HARDER to true,
+        DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+    )
+
     /** Image carrée du QR code, ou null si le texte est trop long. */
     fun bitmap(text: String, sizePx: Int = 720): Bitmap? = try {
         val hints = mapOf(
@@ -78,11 +83,7 @@ object QrShare {
         val pixels = IntArray(w * h)
         bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
         val source = RGBLuminanceSource(w, h, pixels)
-        val hints = mapOf(
-            DecodeHintType.TRY_HARDER to true,
-            DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
-        )
-        MultiFormatReader().apply { setHints(hints) }
+        MultiFormatReader().apply { setHints(decodeHints) }
             .decode(BinaryBitmap(HybridBinarizer(source)))
             .text
     } catch (_: Exception) {

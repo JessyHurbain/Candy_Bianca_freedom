@@ -99,12 +99,15 @@ object Programs {
         Favorite("delicate", "Délicat 20°", 20, 600),
     )
 
+    private val accentsRegex = Regex("\\p{M}+")
+    private val spacesRegex = Regex("\\s+")
+
     private fun norm(s: String?): String {
         if (s == null) return ""
         val lower = s.lowercase(Locale.ROOT).trim()
         val noAccents = java.text.Normalizer.normalize(lower, java.text.Normalizer.Form.NFD)
-            .replace(Regex("\\p{M}+"), "")
-        return noAccents.replace(Regex("\\s+"), " ")
+            .replace(accentsRegex, "")
+        return noAccents.replace(spacesRegex, " ")
     }
 
     fun byKey(key: String): Program? = ALL.firstOrNull { it.key == key }

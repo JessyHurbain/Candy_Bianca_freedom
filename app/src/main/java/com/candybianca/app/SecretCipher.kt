@@ -20,11 +20,16 @@ object SecretCipher {
     private const val IV_LENGTH = 12
     private const val TAG_BITS = 128
 
+    @Volatile
+    private var cachedKey: SecretKey? = null
+
+    @Synchronized
     private fun key(): SecretKey? {
+        cachedKey?.let { return it }
         return try {
             val ks = KeyStore.getInstance(KEYSTORE).apply { load(null) }
             val existing = ks.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry
-            existing?.secretKey ?: run {
+            val k = existing?.secretKey ?: run {
                 val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
                 gen.init(
                     KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
@@ -35,6 +40,8 @@ object SecretCipher {
                 )
                 gen.generateKey()
             }
+            cachedKey = k
+            k
         } catch (_: Exception) {
             null
         }

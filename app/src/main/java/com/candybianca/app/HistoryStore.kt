@@ -32,14 +32,20 @@ class HistoryStore(context: Context) {
     private val sp = context.getSharedPreferences("candy_history", Context.MODE_PRIVATE)
     private val appContext = context.applicationContext
     private val cycles = ArrayList<CycleRecord>()
+    private var loadedRaw: String? = null
+    private var sortedCache: List<CycleRecord>? = null
 
     init {
         load()
     }
 
     private fun load() {
-        cycles.clear()
         val raw = sp.getString("cycles", "[]") ?: "[]"
+        // Le JSON n'est relu que s'il a changé (application et service partagent le même fichier).
+        if (raw == loadedRaw) return
+        loadedRaw = raw
+        sortedCache = null
+        cycles.clear()
         try {
             val arr = JSONArray(raw)
             for (i in 0 until arr.length()) {
@@ -78,7 +84,10 @@ class HistoryStore(context: Context) {
             if (c.errorLabel != null) o.put("errLabel", c.errorLabel)
             arr.put(o)
         }
-        sp.edit().putString("cycles", arr.toString()).apply()
+        val raw = arr.toString()
+        sp.edit().putString("cycles", raw).apply()
+        loadedRaw = raw
+        sortedCache = null
     }
 
     private fun activeIndex(): Int = cycles.indexOfFirst { it.endedAt == null }
@@ -136,7 +145,7 @@ class HistoryStore(context: Context) {
     /** Cycles du plus récent au plus ancien. */
     fun all(): List<CycleRecord> = synchronized(LOCK) {
         load()
-        cycles.sortedByDescending { it.startedAt }
+        sortedCache ?: cycles.sortedByDescending { it.startedAt }.also { sortedCache = it }
     }
 
     fun latest(): CycleRecord? = all().firstOrNull()

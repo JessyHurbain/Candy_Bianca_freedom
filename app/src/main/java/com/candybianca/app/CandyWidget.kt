@@ -26,11 +26,13 @@ object CandyWidget {
             MonitorSchedule.intervalMs(st.online, st.state, failures, prefs.offlineAlerted)
         )
         val (title, text) = OngoingStatus.text(st, failures, retry)
-        prefs.widgetState = st.state
-        prefs.widgetOnline = st.online
-        prefs.widgetTitle = title
-        prefs.widgetText = text
-        prefs.widgetRemainingSeconds = if (st.online && st.remainingSeconds != null) st.remainingSeconds else -1
+        prefs.setWidgetSnapshot(
+            state = st.state,
+            online = st.online,
+            title = title,
+            text = text,
+            remainingSeconds = if (st.online && st.remainingSeconds != null) st.remainingSeconds else -1,
+        )
         render(context)
     }
 

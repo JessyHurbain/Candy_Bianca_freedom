@@ -153,17 +153,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvDiagLine1: TextView
     private lateinit var tvDiagLine2: TextView
 
-    private val cBg get() = getColor(R.color.bg)
-    private val cSurface2 get() = getColor(R.color.surface_2)
-    private val cBorder get() = getColor(R.color.border)
-    private val cText get() = getColor(R.color.text)
-    private val cMuted get() = getColor(R.color.text_muted)
-    private val cDim get() = getColor(R.color.text_dim)
-    private val cAccent get() = getColor(R.color.accent)
-    private val cAccent2 get() = getColor(R.color.accent_2)
-    private val cGreen get() = getColor(R.color.green)
-    private val cAmber get() = getColor(R.color.amber)
-    private val cRed get() = getColor(R.color.red)
+    // Couleurs lues une seule fois (au lieu d'une recherche de ressource à chaque usage).
+    private val cBg by lazy { getColor(R.color.bg) }
+    private val cSurface2 by lazy { getColor(R.color.surface_2) }
+    private val cBorder by lazy { getColor(R.color.border) }
+    private val cText by lazy { getColor(R.color.text) }
+    private val cMuted by lazy { getColor(R.color.text_muted) }
+    private val cDim by lazy { getColor(R.color.text_dim) }
+    private val cAccent by lazy { getColor(R.color.accent) }
+    private val cAccent2 by lazy { getColor(R.color.accent_2) }
+    private val cGreen by lazy { getColor(R.color.green) }
+    private val cAmber by lazy { getColor(R.color.amber) }
+    private val cRed by lazy { getColor(R.color.red) }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -567,18 +568,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setFeedback(message: String, ok: Boolean) {
+        // Réapplique d'abord l'état des boutons, puis écrit le message une seule fois.
+        if (::tvCommandFeedback.isInitialized) renderHome()
         val color = if (ok) cGreen else cRed
-        for (tv in listOf(tvCommandFeedback, tvLaunchFeedback)) {
-            tv.visibility = View.VISIBLE
-            tv.text = message
-            tv.setTextColor(color)
-        }
-        if (::tvCommandFeedback.isInitialized) renderHome() // réapplique l'état des boutons sans effacer le message
         if (::tvCommandFeedback.isInitialized) {
+            tvCommandFeedback.visibility = View.VISIBLE
             tvCommandFeedback.text = message
             tvCommandFeedback.setTextColor(color)
         }
         if (::tvLaunchFeedback.isInitialized) {
+            tvLaunchFeedback.visibility = View.VISIBLE
             tvLaunchFeedback.text = message
             tvLaunchFeedback.setTextColor(color)
         }
@@ -589,7 +588,8 @@ class MainActivity : AppCompatActivity() {
     private fun renderAll() {
         renderHeader()
         renderHome()
-        renderHistory()
+        // L'historique n'est redessiné que s'il est visible (ou à l'ouverture de son onglet).
+        if (currentTab == 2) renderHistory()
     }
 
     private fun renderHeader() {
@@ -1145,28 +1145,36 @@ class MainActivity : AppCompatActivity() {
         btnDelayPlus.alpha = if (selDelay >= 1410) 0.35f else 1f
     }
 
+    private var renderedCycles: List<CycleRecord>? = null
+    private var renderedMonth: YearMonth? = null
+
     private fun renderHistory() {
         val cycles = history.all()
         val month = YearMonth.now()
-        val zone = ZoneId.systemDefault()
-        val monthCycles = cycles.filter {
-            YearMonth.from(Instant.ofEpochMilli(it.startedAt).atZone(zone)) == month
-        }
-        val monthName = month.month.getDisplayName(TextStyle.FULL, Locale.FRENCH)
-        tvStatsTitle.text = "Statistiques (${monthName.replaceFirstChar { it.uppercase(Locale.FRENCH) }})"
-        tvStatCycles.text = monthCycles.size.toString()
-        val totalSeconds = monthCycles.sumOf { it.durationSeconds ?: 0L }
-        tvStatTime.text = if (totalSeconds > 0) formatDurationSpoken(totalSeconds) else "—"
-        tvStatDone.text = monthCycles.count { it.endState == "finished" }.toString()
-        renderHistoryStats(cycles)
+        // Ne reconstruit les statistiques et la liste que si l'historique ou le mois a changé.
+        if (cycles != renderedCycles || month != renderedMonth) {
+            renderedCycles = cycles
+            renderedMonth = month
+            val zone = ZoneId.systemDefault()
+            val monthCycles = cycles.filter {
+                YearMonth.from(Instant.ofEpochMilli(it.startedAt).atZone(zone)) == month
+            }
+            val monthName = month.month.getDisplayName(TextStyle.FULL, Locale.FRENCH)
+            tvStatsTitle.text = "Statistiques (${monthName.replaceFirstChar { it.uppercase(Locale.FRENCH) }})"
+            tvStatCycles.text = monthCycles.size.toString()
+            val totalSeconds = monthCycles.sumOf { it.durationSeconds ?: 0L }
+            tvStatTime.text = if (totalSeconds > 0) formatDurationSpoken(totalSeconds) else "—"
+            tvStatDone.text = monthCycles.count { it.endState == "finished" }.toString()
+            renderHistoryStats(cycles)
 
-        historyList.removeAllViews()
-        if (cycles.isEmpty()) {
-            tvHistoryEmpty.visibility = View.VISIBLE
-        } else {
-            tvHistoryEmpty.visibility = View.GONE
-            for (c in cycles.take(30)) {
-                historyList.addView(makeHistoryItem(c))
+            historyList.removeAllViews()
+            if (cycles.isEmpty()) {
+                tvHistoryEmpty.visibility = View.VISIBLE
+            } else {
+                tvHistoryEmpty.visibility = View.GONE
+                for (c in cycles.take(30)) {
+                    historyList.addView(makeHistoryItem(c))
+                }
             }
         }
 
@@ -1670,6 +1678,7 @@ class MainActivity : AppCompatActivity() {
         styleNav(R.id.tvNavHomeIcon, R.id.tvNavHomeLabel, tab == 0)
         styleNav(R.id.tvNavProgramsIcon, R.id.tvNavProgramsLabel, tab == 1)
         styleNav(R.id.tvNavHistoryIcon, R.id.tvNavHistoryLabel, tab == 2)
+        if (tab == 2) renderHistory()
     }
 
     private fun styleNav(iconId: Int, labelId: Int, active: Boolean) {
@@ -2584,7 +2593,11 @@ class MainActivity : AppCompatActivity() {
                         val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
                         val bmp = android.graphics.BitmapFactory.decodeFile(file.absolutePath, opts)
                             ?: error("Photo illisible")
-                        val text = QrShare.decode(bmp) ?: error("Aucun QR code lisible")
+                        val text = try {
+                            QrShare.decode(bmp) ?: error("Aucun QR code lisible")
+                        } finally {
+                            bmp.recycle()
+                        }
                         parseQrPayload(text)
                     }
                 } finally {
