@@ -16,7 +16,7 @@ avec vérifications en direct, sauvegarde / restauration, verrou de l'applicatio
 
 | QR code de téléchargement | Téléchargement direct |
 | :---: | --- |
-| <img src="docs/qr-release.png" width="170" alt="QR code vers la dernière release"> | Scannez ce QR code avec l'appareil photo du téléphone pour ouvrir la dernière release et télécharger son APK signée (`CandyBianca-<version>.apk`).<br><br>Ou touchez : [Ouvrir la dernière release](https://github.com/JessyHurbain/Candy_Bianca_freedom/releases/latest)<br>Toutes les versions : [Releases GitHub](https://github.com/JessyHurbain/Candy_Bianca_freedom/releases)<br><br>Le lien ouvre toujours la dernière release publiée (par exemple `CandyBianca-1.9.1.apk`). Android demande d'autoriser l'installation depuis une source inconnue. |
+| <img src="docs/qr-release.png" width="170" alt="QR code vers la dernière release"> | Scannez ce QR code avec l'appareil photo du téléphone pour ouvrir la dernière release et télécharger son APK signée (`CandyBianca-<version>.apk`).<br><br>Ou touchez : [Ouvrir la dernière release](https://github.com/JessyHurbain/Candy_Bianca_freedom/releases/latest)<br>Toutes les versions : [Releases GitHub](https://github.com/JessyHurbain/Candy_Bianca_freedom/releases)<br><br>Le lien ouvre toujours la dernière release publiée (par exemple `CandyBianca-1.10.apk`). Android demande d'autoriser l'installation depuis une source inconnue. |
 
 ## Aperçu
 
@@ -227,7 +227,7 @@ La signature release utilise un keystore local, ignoré par git (`keystore.prope
 ANDROID_HOME=/chemin/vers/android-sdk ./gradlew assembleRelease
 ```
 
-L'APK signée est dans `app/build/outputs/apk/release/app-release.apk`. Version 1.9 (versionCode 13).
+L'APK signée est dans `app/build/outputs/apk/release/app-release.apk`. Version 1.10 (versionCode 14).
 Gardez le keystore : chaque mise à jour doit être signée avec la même clé. Une APK release ne
 s'installe pas par-dessus une APK debug : désinstallez d'abord l'ancienne version.
 
