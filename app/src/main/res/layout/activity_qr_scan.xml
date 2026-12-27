@@ -71,10 +71,11 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:accessibilityLiveRegion="polite"
+            android:background="@drawable/bg_scan_hint"
             android:gravity="center"
             android:lineSpacingExtra="2dp"
-            android:shadowColor="#000000"
-            android:shadowRadius="6"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="10dp"
             android:text="Placez le QR code dans le cadre. La lecture est automatique, sans photo à valider."
             android:textColor="@color/text"
             android:textSize="13sp" />
