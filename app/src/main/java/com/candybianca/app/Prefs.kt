@@ -97,7 +97,7 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("monitor_enabled", true)
         set(value) = sp.edit().putBoolean("monitor_enabled", value).apply()
 
-    /** Dernier état machine connu de la surveillance (pour repérer la fin de cycle). */
+    /** Dernier état machine vu par la surveillance (pour repérer la fin de cycle). Écrit uniquement par le service. */
     var monitorLastState: String?
         get() = sp.getString("monitor_last_state", null)
         set(value) = sp.edit().putString("monitor_last_state", value).apply()

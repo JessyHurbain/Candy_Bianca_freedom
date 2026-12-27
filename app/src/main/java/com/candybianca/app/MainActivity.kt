@@ -450,7 +450,8 @@ class MainActivity : AppCompatActivity() {
             status = applyProgress(st)
             prefs.lastRawJson = r.rawJson
             history.update(status!!, now)
-            prefs.monitorLastState = status!!.state
+            // Ne pas écrire monitorLastState ici : il appartient au service de surveillance,
+            // sinon l'activité peut masquer une fin de cycle avant la détection de l'alerte.
             // Garde le widget à jour quand l'application est ouverte.
             CandyWidget.update(this, status!!, prefs.offlineFailures)
         }.onFailure { e ->
