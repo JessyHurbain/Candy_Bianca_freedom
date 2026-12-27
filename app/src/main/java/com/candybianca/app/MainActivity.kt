@@ -59,11 +59,13 @@ class MainActivity : AppCompatActivity() {
     private var locked = false
     private var unlocking = false
     private var lockPending = false
+    private var pendingScanQr = false
     private val unlockLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             unlocking = false
             if (result.resultCode == Activity.RESULT_OK) {
                 locked = false
+                resumeAfterUnlock()
             } else {
                 finish()
             }
@@ -193,6 +195,7 @@ class MainActivity : AppCompatActivity() {
         startPolling()
         locked = prefs.appLockEnabled
         if (locked) showUnlock() else maybeShowBatteryHint()
+        handleShortcutIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -200,6 +203,39 @@ class MainActivity : AppCompatActivity() {
         setIntent(intent)
         if (intent.getBooleanExtra("start_monitor", false)) updateMonitor()
         if (intent.getBooleanExtra("open_settings", false)) showSettingsDialog()
+        handleShortcutIntent(intent)
+    }
+
+    /** Raccourcis de l'icône (appui long) : ouvre directement un onglet ou le scan QR. */
+    private fun handleShortcutIntent(intent: Intent?) {
+        val action = intent?.action ?: return
+        when (action) {
+            ACTION_OPEN_PROGRAMS -> {
+                intent.action = null
+                switchTab(1)
+            }
+            ACTION_OPEN_HISTORY -> {
+                intent.action = null
+                switchTab(2)
+            }
+            ACTION_SCAN_QR -> {
+                intent.action = null
+                if (locked) {
+                    pendingScanQr = true
+                } else {
+                    pendingScanQr = false
+                    startQrLiveScan()
+                }
+            }
+        }
+    }
+
+    /** Après déverrouillage, poursuit l'action du raccourci « Scanner un QR ». */
+    private fun resumeAfterUnlock() {
+        if (pendingScanQr) {
+            pendingScanQr = false
+            startQrLiveScan()
+        }
     }
 
     override fun onStop() {
@@ -249,6 +285,7 @@ class MainActivity : AppCompatActivity() {
             // Ni verrou d'écran ni code d'application : impossible de verrouiller.
             prefs.appLockEnabled = false
             locked = false
+            resumeAfterUnlock()
         }
     }
 
@@ -273,6 +310,7 @@ class MainActivity : AppCompatActivity() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (AppLock.verifyPin(input.text.toString(), prefs.appLockPinHash)) {
                     locked = false
+                    resumeAfterUnlock()
                     dialog.dismiss()
                 } else {
                     input.setText("")
@@ -2209,6 +2247,9 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val REQ_NOTIF = 4202
+        private const val ACTION_OPEN_PROGRAMS = "com.candybianca.app.action.OPEN_PROGRAMS"
+        private const val ACTION_OPEN_HISTORY = "com.candybianca.app.action.OPEN_HISTORY"
+        private const val ACTION_SCAN_QR = "com.candybianca.app.action.SCAN_QR"
     }
 
     private fun showRawDialog() {

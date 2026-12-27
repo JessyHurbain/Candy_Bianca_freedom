@@ -185,6 +185,8 @@ machine sont masqués.
 - **Accessibilité des dialogues** : cibles tactiles d'au moins 48 dp, libellés liés aux champs,
   titres de section annoncés par TalkBack, boutons et champs décrits (QR code, clé, heures),
   étapes de l'appairage et résultats de recherche annoncés automatiquement, textes d'aide agrandis.
+- **Raccourcis de l'icône** : appui long sur l'icône de l'application → « Ouvrir les programmes »,
+  « Ouvrir l'historique » ou « Scanner un QR code » (ouvre directement le scan en direct).
 - **Widget de l'écran d'accueil** : ajouter « Candy Bianca » depuis l'écran d'accueil. Il affiche le même
   état que la notification permanente (titre, détail, temps restant, point de couleur) et propose
   **Pause**, **Arrêter** et **Relancer** (si un cycle terminé est mémorisé et qu'aucun cycle ne tourne).

@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_description">État de la machine, temps restant et commandes rapides (Pause, Arrêter, Relancer).</string>
+    <string name="shortcut_programs_short">Programmes</string>
+    <string name="shortcut_programs_long">Ouvrir les programmes</string>
+    <string name="shortcut_history_short">Historique</string>
+    <string name="shortcut_history_long">Ouvrir l\'historique</string>
+    <string name="shortcut_scan_qr_short">Scanner un QR</string>
+    <string name="shortcut_scan_qr_long">Scanner un QR code</string>
 </resources>
